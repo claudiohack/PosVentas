@@ -110,13 +110,12 @@ input[type=number] { font-variant-numeric: tabular-nums; }
 }
 
 .marca { display: flex; align-items: center; gap: 0.7rem; padding: 1.1rem 1.1rem 1rem; }
-.marca-logo {
-    display: grid; place-items: center; flex: none;
-    width: 38px; height: 38px; border-radius: 10px;
-    background: linear-gradient(135deg, #3b74f0, #2140b8);
-    color: #fff; font-weight: 800; font-size: 0.95rem; letter-spacing: 0.02em;
-}
+/* Logo (componente LogoPosVentas): local con toldo naranja y mostrador azul */
+.marca-logo { flex: none; display: block; filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.25)); }
 .marca-texto { display: flex; flex-direction: column; font-weight: 700; font-size: 1.05rem; color: #fff; line-height: 1.2; }
+.marca-acento { color: #fb923c; }
+.publico-marca .marca-acento { color: #ea580c; }
+.publico-marca .marca-logo { filter: drop-shadow(0 3px 6px rgba(26, 47, 102, 0.22)); }
 .marca-texto small { font-weight: 500; font-size: 0.75rem; color: var(--pv-lateral-texto); }
 .marca .lateral-cerrar { margin-left: auto; display: none; color: var(--pv-lateral-texto); }
 
@@ -149,16 +148,19 @@ input[type=number] { font-variant-numeric: tabular-nums; }
     display: flex; align-items: center; gap: 0.65rem;
     padding: 0.85rem 1rem; border-top: 1px solid rgba(255, 255, 255, 0.08);
 }
+/* Iniciales del usuario: el naranja de acento de la marca (hace juego con el toldo del logo) */
 .avatar {
     display: grid; place-items: center; flex: none;
     width: 34px; height: 34px; border-radius: 50%;
-    background: #2a3a5e; color: #fff; font-size: 0.8rem; font-weight: 700;
+    background: linear-gradient(135deg, #fb923c 0%, #ea580c 100%); color: #fff; font-size: 0.8rem; font-weight: 700;
+    box-shadow: 0 2px 6px rgba(234, 88, 12, 0.35);
 }
 .usuario { display: flex; flex-direction: column; min-width: 0; flex: 1; line-height: 1.3; }
 .usuario strong { color: #fff; font-size: 0.88rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .usuario small { color: var(--pv-lateral-texto); font-size: 0.75rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.lateral-pie .btn-icono { color: var(--pv-lateral-texto); }
-.lateral-pie .btn-icono:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
+/* Salir: en naranja, bien visible sobre el lateral oscuro */
+.lateral-pie .btn-icono { color: #fb923c; }
+.lateral-pie .btn-icono:hover { background: rgba(251, 146, 60, 0.16); color: #fdba74; }
 
 .lateral-fondo { display: none; }
 
@@ -178,11 +180,10 @@ input[type=number] { font-variant-numeric: tabular-nums; }
 .barra-info { margin-left: auto; display: flex; align-items: center; gap: 0.6rem; font-size: 0.88rem; color: #3b4d78; }
 .barra-usuario { display: flex; align-items: center; gap: 0.5rem; }
 .barra-usuario strong { font-weight: 600; color: #1a2f66; }
-/* Avatar con las iniciales: mismo componente que el pie del menú, en el azul de la marca */
+/* Avatar con las iniciales en la barra: el mismo naranja, con aro blanco para despegarlo del fondo celeste */
 .avatar-barra {
     width: 36px; height: 36px; font-size: 0.82rem; letter-spacing: 0.02em;
-    background: linear-gradient(135deg, #2456d3 0%, #1a3f9c 100%);
-    box-shadow: 0 0 0 2px #fff, 0 2px 6px rgba(26, 63, 156, 0.35);
+    box-shadow: 0 0 0 2px #fff, 0 2px 8px rgba(234, 88, 12, 0.4);
 }
 .barra-info .badge { background: rgba(255, 255, 255, 0.75); border-color: #bccbee; color: #1a3f9c; }
 .barra .btn-menu { color: #1a2f66; }
@@ -207,7 +208,6 @@ input[type=number] { font-variant-numeric: tabular-nums; }
 .publico-marca { display: flex; align-items: center; gap: 0.75rem; margin-bottom: 1.5rem; }
 .publico-marca .marca-texto { color: var(--pv-texto); font-size: 1.3rem; }
 .publico-marca .marca-texto small { color: var(--pv-texto-secundario); font-size: 0.8rem; }
-.publico-marca .marca-logo { width: 44px; height: 44px; font-size: 1.05rem; }
 .publico-pie { margin-top: 1.5rem; font-size: 0.8rem; color: var(--pv-texto-tenue); }
 
 .login {
@@ -822,3 +822,34 @@ code { color: #b4235f; font-size: 0.9em; }
 .selector-emoji-opcion.elegido { border-color: #0284c7; background: #e0f2fe; }
 .selector-emoji-otro { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.6rem; font-size: 0.85rem; }
 .selector-emoji-otro input { width: 4.5rem; text-align: center; font-size: 1.2rem; }
+
+/* ---------- Mostrador: panel de cobro destacado para el cajero ---------- */
+.pos .cobro {
+    background: linear-gradient(180deg, #eaf1ff 0%, #f6f9ff 180px, #ffffff 420px);
+    border: 1px solid #c3d3f3; border-top: 4px solid var(--pv-primario);
+    box-shadow: 0 10px 28px rgba(26, 47, 102, 0.12);
+}
+.pos .cobro select, .pos .cobro input { background: #fff; }
+
+/* Total como visor de caja: oscuro, grande, imposible de no ver */
+.cobro .cifras dt.total, .cobro .cifras dd.total {
+    margin-top: 0.5rem; padding: 0.65rem 0.95rem; border-top: none;
+    background: #0f1729; display: flex; align-items: center;
+}
+.cobro .cifras dt.total { color: #cbd5e1; font-size: 0.85rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; border-radius: 12px 0 0 12px; }
+.cobro .cifras dd.total { justify-content: flex-end; color: #fff; font-size: 1.85rem; font-weight: 800; border-radius: 0 12px 12px 0; letter-spacing: -0.01em; }
+
+/* Vuelto / faltante: grandes y con color fuerte */
+.cobro .saldo-cobro { padding: 0.75rem 0.95rem; border-radius: 12px; font-size: 1rem; }
+.cobro .saldo-cobro strong { font-size: 1.75rem; font-weight: 800; }
+.cobro .saldo-cobro.vuelto { background: #dcfce7; border: 2px solid #4ade80; color: #166534; }
+.cobro .saldo-cobro.faltante { background: #fee2e2; border: 2px solid #f87171; color: #991b1b; }
+
+/* Cobrar: verde de confirmación, alto y con sombra */
+.cobro .btn-primario {
+    width: 100%; min-height: 56px; font-size: 1.15rem; font-weight: 700;
+    background: linear-gradient(135deg, #16a34a 0%, #15803d 100%); border-color: #15803d;
+    box-shadow: 0 6px 16px rgba(21, 128, 61, 0.3);
+}
+.cobro .btn-primario:hover:not(:disabled) { background: linear-gradient(135deg, #15803d 0%, #166534 100%); }
+.cobro .btn-primario:disabled { background: #94a3b8; border-color: #94a3b8; box-shadow: none; }
