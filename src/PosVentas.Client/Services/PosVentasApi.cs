@@ -126,15 +126,20 @@ public sealed class PosVentasApi(HttpClient http, SesionService sesion)
         {
             f.Sku, f.Nombre, f.CodigoBarras, f.PrecioCompra, moneda = "ARS", f.PorcentajeGanancia,
             precioVenta = f.FijarPrecio ? f.PrecioVenta : (decimal?)null, f.PorcentajeIva, f.CategoriaId,
-            f.VenderSinStock, f.StockMinimo, f.StockInicial
+            f.VenderSinStock, f.StockMinimo, f.StockInicial, f.Icono, f.EsFavorito
         }, ct);
 
     public Task<ProductoDto> ActualizarProductoAsync(Guid id, ProductoFormulario f, CancellationToken ct = default) =>
         EnviarAsync<ProductoDto>(HttpMethod.Put, $"api/productos/{id}", new
         {
             f.Sku, f.Nombre, f.CodigoBarras, f.CategoriaId, f.PrecioCompra, f.PorcentajeGanancia,
-            precioVenta = f.FijarPrecio ? f.PrecioVenta : (decimal?)null, f.PorcentajeIva, f.VenderSinStock, f.StockMinimo
+            precioVenta = f.FijarPrecio ? f.PrecioVenta : (decimal?)null, f.PorcentajeIva, f.VenderSinStock, f.StockMinimo,
+            f.Icono, f.EsFavorito
         }, ct);
+
+    /// <summary>Favoritos activos para la grilla de acceso rápido del mostrador.</summary>
+    public Task<List<ProductoDto>> ObtenerProductosFavoritosAsync(CancellationToken ct = default) =>
+        EnviarAsync<List<ProductoDto>>(HttpMethod.Get, "api/productos/favoritos", null, ct);
 
     public Task<ProductoDto> CambiarEstadoProductoAsync(Guid id, bool activo, CancellationToken ct = default) =>
         EnviarAsync<ProductoDto>(HttpMethod.Patch, $"api/productos/{id}/estado", new { activo }, ct);

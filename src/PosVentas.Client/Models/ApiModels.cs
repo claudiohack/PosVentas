@@ -47,7 +47,9 @@ public sealed record ProductoDto(
     bool StockBajo,
     bool VenderSinStock,
     bool EstaActivo,
-    string? CodigoBarras = null);
+    string? CodigoBarras = null,
+    string? Icono = null,
+    bool EsFavorito = false);
 
 public sealed record ProblemaApi(
     string? Title, string? Detail, int? Status, Dictionary<string, string[]>? Errors,

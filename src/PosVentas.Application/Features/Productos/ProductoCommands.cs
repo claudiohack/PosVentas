@@ -24,7 +24,9 @@ public sealed record CrearProductoCommand(
     decimal StockMinimo = 0,
     string? CodigoBarras = null,
     decimal StockInicial = 0,
-    decimal? PrecioVenta = null) : IRequest<Guid>, IDatosProducto;
+    decimal? PrecioVenta = null,
+    string? Icono = null,
+    bool EsFavorito = false) : IRequest<Guid>, IDatosProducto;
 
 /// <summary>Datos de precio y clasificación comunes al alta y a la edición.</summary>
 public interface IDatosProducto
@@ -32,6 +34,7 @@ public interface IDatosProducto
     string Sku { get; }
     string Nombre { get; }
     string? CodigoBarras { get; }
+    string? Icono { get; }
     decimal PrecioCompra { get; }
     decimal PorcentajeGanancia { get; }
     decimal? PrecioVenta { get; }
@@ -51,6 +54,8 @@ public sealed class DatosProductoValidator : AbstractValidator<IDatosProducto>
         RuleFor(x => x.CodigoBarras).MaximumLength(Producto.LongitudMaximaCodigoBarras)
             .Matches("^[A-Za-z0-9]+$").When(x => !string.IsNullOrWhiteSpace(x.CodigoBarras))
             .WithMessage("El código de barras admite solo letras y números, sin espacios.");
+        RuleFor(x => x.Icono).MaximumLength(Producto.LongitudMaximaIcono)
+            .WithMessage("El ícono tiene que ser un solo emoji.");
         RuleFor(x => x.PrecioCompra).InclusiveBetween(0, ImporteMaximo);
         RuleFor(x => x.PorcentajeGanancia).InclusiveBetween(0, 10_000);
         RuleFor(x => x.PrecioVenta).GreaterThanOrEqualTo(x => x.PrecioCompra).When(x => x.PrecioVenta.HasValue)
@@ -129,6 +134,8 @@ public sealed class CrearProductoCommandHandler(IApplicationDbContext db, Regist
             request.VenderSinStock,
             request.StockMinimo);
         producto.AsignarCodigoBarras(codigoBarras);
+        producto.AsignarIcono(request.Icono);
+        producto.MarcarFavorito(request.EsFavorito);
         if (request.PrecioVenta.HasValue)
             ReglasProducto.AplicarPrecios(producto, costo, request.PorcentajeGanancia, request.PrecioVenta);
         if (request.StockInicial > 0)
@@ -187,7 +194,9 @@ public sealed record ActualizarProductoCommand(
     decimal? PrecioVenta,
     decimal PorcentajeIva,
     bool VenderSinStock,
-    decimal StockMinimo) : IRequest<ProductoDto>, IDatosProducto;
+    decimal StockMinimo,
+    string? Icono = null,
+    bool EsFavorito = false) : IRequest<ProductoDto>, IDatosProducto;
 
 public sealed class ActualizarProductoCommandValidator : AbstractValidator<ActualizarProductoCommand>
 {
@@ -217,6 +226,8 @@ public sealed class ActualizarProductoCommandHandler(IApplicationDbContext db, R
 
         producto.ActualizarDatosBasicos(sku, r.Nombre, r.PorcentajeIva);
         producto.AsignarCodigoBarras(codigoBarras);
+        producto.AsignarIcono(r.Icono);
+        producto.MarcarFavorito(r.EsFavorito);
         producto.CambiarCategoria(r.CategoriaId);
         ReglasProducto.AplicarPrecios(producto, Money.Crear(r.PrecioCompra, producto.PrecioCompra.Moneda), r.PorcentajeGanancia, r.PrecioVenta);
         producto.ConfigurarVentaSinStock(r.VenderSinStock);

@@ -1,0 +1,23 @@
+@* Ícono de un producto: su emoji o, si no tiene, la inicial del nombre sobre un color suave de su categoría. *@
+@if (!string.IsNullOrWhiteSpace(Icono))
+{
+    <span class="icono-producto emoji @Clase" aria-hidden="true">@Icono</span>
+}
+else
+{
+    <span class="icono-producto inicial @Clase" style="--tono: @Tono" aria-hidden="true">@Inicial</span>
+}
+
+@code {
+    [Parameter] public string? Icono { get; set; }
+    [Parameter, EditorRequired] public string Nombre { get; set; } = string.Empty;
+    [Parameter] public Guid CategoriaId { get; set; }
+    [Parameter] public string? Clase { get; set; }
+
+    // Tonos suaves; la misma categoría siempre toma el mismo
+    private static readonly string[] Tonos = ["#dbe7fd", "#e6dcfb", "#d7f2e3", "#fde7d2", "#fbdbe4", "#d6eef6", "#efe9c9", "#e3e6ec"];
+
+    private string Inicial => string.IsNullOrWhiteSpace(Nombre) ? "?" : char.ToUpperInvariant(Nombre.Trim()[0]).ToString();
+
+    private string Tono => Tonos[(int)((uint)CategoriaId.GetHashCode() % (uint)Tonos.Length)];
+}

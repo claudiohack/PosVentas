@@ -73,6 +73,45 @@ else
 
             <CampoBusqueda @ref="campoBusqueda" @bind-Valor="buscar" OnBuscar="BuscarAsync" Placeholder="Nombre, SKU o código de barras" Etiqueta="Buscar producto" />
 
+            @if (resultados.Count == 0 && string.IsNullOrWhiteSpace(buscar) && favoritos.Count > 0)
+            {
+                @* Acceso rápido: favoritos marcados en el ABM. El buscador y el lector de códigos siguen siendo la vía principal. *@
+                <div class="acceso-rapido">
+                    <h2 class="acceso-rapido-titulo">Acceso rápido</h2>
+                    <div class="grilla-favoritos">
+                        @foreach (var p in favoritos)
+                        {
+                            var enCarrito = carrito.FirstOrDefault(r => r.Producto.Id == p.Id)?.Cantidad ?? 0;
+                            var sinStock = p.StockActual <= 0;
+                            var bloqueado = sinStock && !p.VenderSinStock;
+                            <button type="button" class="tarjeta-producto @(bloqueado ? "bloqueada" : null)" disabled="@bloqueado"
+                                    @onclick="() => Agregar(p)" aria-label="Agregar @p.Nombre">
+                                <IconoProducto Icono="@p.Icono" Nombre="@p.Nombre" CategoriaId="p.CategoriaId" />
+                                @if (enCarrito > 0)
+                                {
+                                    <span class="burbuja-carrito" aria-label="@enCarrito.ToString("0.###") en el carrito">×@enCarrito.ToString("0.###")</span>
+                                }
+                                <strong class="tarjeta-producto-nombre">@p.Nombre</strong>
+                                <small class="tarjeta-producto-codigo">Cód. @(p.CodigoBarras ?? p.Sku)</small>
+                                <span class="tarjeta-producto-precio">@Pesos(PrecioFinal(p))</span>
+                                @if (sinStock)
+                                {
+                                    <span class="etiqueta-stock sin-stock">Sin stock</span>
+                                }
+                                else if (p.StockBajo)
+                                {
+                                    <span class="etiqueta-stock bajo">⚠ Stock @p.StockActual.ToString("0.###")</span>
+                                }
+                                else
+                                {
+                                    <span class="etiqueta-stock ok">Stock @p.StockActual.ToString("0.###")</span>
+                                }
+                            </button>
+                        }
+                    </div>
+                </div>
+            }
+
             @if (resultados.Count > 0)
             {
                 <ul class="resultados">
@@ -80,6 +119,7 @@ else
                     {
                         <li>
                             <span>
+                                <IconoProducto Icono="@p.Icono" Nombre="@p.Nombre" CategoriaId="p.CategoriaId" Clase="chico" />
                                 @p.Nombre <small>(@p.Sku · stock @p.StockActual.ToString("0.###"))</small>
                                 @if (p.StockBajo)
                                 {
@@ -205,6 +245,7 @@ else
     private Guid sesionId;
     private string? buscar;
     private List<ProductoDto> resultados = [];
+    private List<ProductoDto> favoritos = [];
     private readonly List<RenglonCarrito> carrito = [];
     private readonly List<PagoEnPantalla> pagos = [new()];
     private VentaDto? ultimaVenta;
@@ -244,8 +285,20 @@ else
             sesionesAbiertas = cajas.Where(c => c.SesionActiva is not null).Select(c => c.SesionActiva!).ToList();
             sesionId = sesionesAbiertas.FirstOrDefault()?.Id ?? Guid.Empty;
             await CargarClientesAsync();
+            await CargarFavoritosAsync();
         });
     }
+
+    // Favoritos con su stock al día (se recargan después de cada venta)
+    private async Task CargarFavoritosAsync()
+    {
+        if (Sesion.Tiene(Permisos.ProductosConsultar))
+            favoritos = await Api.ObtenerProductosFavoritosAsync();
+    }
+
+    /// <summary>Precio final que paga el cliente (con IVA), el que se ve en la tarjeta.</summary>
+    private static decimal PrecioFinal(ProductoDto p) =>
+        decimal.Round(p.PrecioVenta * (1 + p.PorcentajeIva / 100m), 2, MidpointRounding.AwayFromZero);
 
     // Todos los clientes identificados: los de cuenta corriente y los que piden factura A/B nominada.
     private async Task CargarClientesAsync() =>
@@ -314,6 +367,7 @@ else
 
             LimpiarVenta();
             await CargarClientesAsync(); // saldos actualizados
+            await CargarFavoritosAsync(); // stock actualizado en las tarjetas
         });
     }
 

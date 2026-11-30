@@ -290,7 +290,11 @@ public sealed class ImportarProductosCommandHandler(
 
     private sealed record DatosImportados(
         string Sku, string Nombre, string? CodigoBarras, decimal PrecioCompra, decimal PorcentajeGanancia, decimal? PrecioVenta,
-        decimal PorcentajeIva, Guid CategoriaId, decimal StockMinimo) : IDatosProducto;
+        decimal PorcentajeIva, Guid CategoriaId, decimal StockMinimo) : IDatosProducto
+    {
+        // La planilla no trae ícono ni favorito: la importación no los toca
+        public string? Icono => null;
+    }
 
     private sealed class EstadoImportacion
     {

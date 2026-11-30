@@ -25,6 +25,13 @@ public sealed class ProductosController(ISender mediator) : ControllerBase
         CancellationToken ct)
         => Ok(await mediator.Send(new ObtenerProductosQuery(buscar, incluirInactivos), ct));
 
+    /// <summary>Favoritos activos para la grilla de acceso rápido del mostrador (máximo 24, por nombre).</summary>
+    [HttpGet("favoritos")]
+    [AutorizarPermiso(Permisos.ProductosConsultar)]
+    [ProducesResponseType<IReadOnlyList<ProductoDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<ProductoDto>>> Favoritos(CancellationToken ct)
+        => Ok(await mediator.Send(new ObtenerProductosFavoritosQuery(), ct));
+
     /// <summary>Productos activos con existencias menores o iguales a su stock mínimo.</summary>
     [HttpGet("stock-bajo")]
     [AutorizarPermiso(Permisos.ProductosConsultar)]
@@ -80,7 +87,7 @@ public sealed class ProductosController(ISender mediator) : ControllerBase
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<ActionResult<ProductoDto>> Actualizar(Guid id, ActualizarProductoRequest r, CancellationToken ct)
         => Ok(await mediator.Send(new ActualizarProductoCommand(id, r.Sku, r.Nombre, r.CodigoBarras, r.CategoriaId, r.PrecioCompra,
-            r.PorcentajeGanancia, r.PrecioVenta, r.PorcentajeIva, r.VenderSinStock, r.StockMinimo), ct));
+            r.PorcentajeGanancia, r.PrecioVenta, r.PorcentajeIva, r.VenderSinStock, r.StockMinimo, r.Icono, r.EsFavorito), ct));
 
     /// <summary>Activa o da de baja (lógica) el producto. Uno dado de baja no se vende ni se compra.</summary>
     [HttpPatch("{id:guid}/estado")]
@@ -127,7 +134,8 @@ public sealed class ProductosController(ISender mediator) : ControllerBase
 
     public sealed record ActualizarProductoRequest(
         string Sku, string Nombre, string? CodigoBarras, Guid CategoriaId, decimal PrecioCompra, decimal PorcentajeGanancia,
-        decimal? PrecioVenta, decimal PorcentajeIva, bool VenderSinStock, decimal StockMinimo);
+        decimal? PrecioVenta, decimal PorcentajeIva, bool VenderSinStock, decimal StockMinimo,
+        string? Icono = null, bool EsFavorito = false);
     public sealed record EstadoProductoRequest(bool Activo);
     public sealed record IngresarStockRequest(decimal Cantidad);
     public sealed record StockMinimoRequest(decimal StockMinimo);

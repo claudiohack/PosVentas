@@ -93,5 +93,28 @@ internal static class ProductoMapper
         p.TieneStockBajo,
         p.VenderSinStock,
         p.EstaActivo,
-        p.CodigoBarras);
+        p.CodigoBarras,
+        p.Icono,
+        p.EsFavorito);
+}
+
+// ---------- Acceso rápido del mostrador ----------
+
+/// <summary>Favoritos activos del comercio para la grilla del mostrador (marcados a mano en el ABM).</summary>
+public sealed record ObtenerProductosFavoritosQuery : IRequest<IReadOnlyList<ProductoDto>>;
+
+public sealed class ObtenerProductosFavoritosQueryHandler(IApplicationDbContext db)
+    : IRequestHandler<ObtenerProductosFavoritosQuery, IReadOnlyList<ProductoDto>>
+{
+    public const int Maximo = 24;
+
+    public async Task<IReadOnlyList<ProductoDto>> Handle(ObtenerProductosFavoritosQuery request, CancellationToken ct)
+    {
+        var favoritos = await db.Productos.AsNoTracking().Include(p => p.Categoria)
+            .Where(p => p.EstaActivo && p.EsFavorito)
+            .OrderBy(p => p.Nombre)
+            .Take(Maximo)
+            .ToListAsync(ct);
+        return favoritos.Select(ProductoMapper.ToDto).ToList();
+    }
 }

@@ -938,6 +938,9 @@ namespace PosVentas.Infrastructure.Persistence.Migrations
                         .HasMaxLength(32)
                         .HasColumnType("nvarchar(32)");
 
+                    b.Property<bool>("EsFavorito")
+                        .HasColumnType("bit");
+
                     b.Property<bool>("EstaActivo")
                         .HasColumnType("bit");
 
@@ -946,6 +949,10 @@ namespace PosVentas.Infrastructure.Persistence.Migrations
 
                     b.Property<DateTime?>("FechaModificacionUtc")
                         .HasColumnType("datetime2");
+
+                    b.Property<string>("Icono")
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
 
                     b.Property<string>("Nombre")
                         .IsRequired()
@@ -1026,6 +1033,8 @@ namespace PosVentas.Infrastructure.Persistence.Migrations
                     b.HasIndex("TenantId", "CodigoBarras")
                         .IsUnique()
                         .HasFilter("[CodigoBarras] IS NOT NULL");
+
+                    b.HasIndex("TenantId", "EsFavorito");
 
                     b.HasIndex("TenantId", "Nombre");
 

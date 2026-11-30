@@ -89,7 +89,12 @@
                     <tr class="@(p.StockBajo ? "fila-stock-bajo" : null) @(p.EstaActivo ? null : "inactivo")">
                         <td>@p.Sku @if (p.CodigoBarras is not null) { <br /><small>@p.CodigoBarras</small> }</td>
                         <td>
+                            <IconoProducto Icono="@p.Icono" Nombre="@p.Nombre" CategoriaId="p.CategoriaId" Clase="chico" />
                             @p.Nombre
+                            @if (p.EsFavorito)
+                            {
+                                <span class="badge favorito" title="Aparece en el acceso rápido de Vender">★ Acceso rápido</span>
+                            }
                             @if (p.StockBajo)
                             {
                                 <span class="badge alerta" title="Stock actual menor o igual al mínimo">Stock bajo</span>

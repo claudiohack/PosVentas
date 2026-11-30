@@ -61,6 +61,13 @@ public sealed class ProductoFormulario
     [Range(0, 1_000_000)]
     public decimal StockInicial { get; set; }
 
+    /// <summary>Emoji del mostrador (opcional).</summary>
+    [StringLength(16, ErrorMessage = "Elegí un solo emoji.")]
+    public string? Icono { get; set; }
+
+    /// <summary>Aparece en el acceso rápido del mostrador.</summary>
+    public bool EsFavorito { get; set; }
+
     public static readonly decimal[] AlicuotasIva = [0m, 2.5m, 5m, 10.5m, 21m, 27m];
 
     /// <summary>Precio neto (sin IVA) que resulta del margen, para la vista previa.</summary>
@@ -81,7 +88,9 @@ public sealed class ProductoFormulario
         PrecioVenta = p.PrecioVenta,
         PorcentajeIva = p.PorcentajeIva,
         VenderSinStock = p.VenderSinStock,
-        StockMinimo = p.StockMinimo
+        StockMinimo = p.StockMinimo,
+        Icono = p.Icono,
+        EsFavorito = p.EsFavorito
     };
 }
 
