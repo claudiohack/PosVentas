@@ -9,8 +9,8 @@
     <div class="app @(menuAbierto ? "menu-abierto" : null)">
         <aside class="lateral" id="menu-lateral" aria-label="Menú principal">
             <div class="marca">
-                <span class="marca-logo" aria-hidden="true">PV</span>
-                <span class="marca-texto">PosVentas<small>HS Tech</small></span>
+                <LogoPosVentas Tamanio="40" Clase="marca-logo" />
+                <span class="marca-texto"><span>Pos<span class="marca-acento">Ventas</span></span><small>HS Tech</small></span>
                 <button class="btn-icono lateral-cerrar" @onclick="CerrarMenu" aria-label="Cerrar menú"><Icono Nombre="cerrar" /></button>
             </div>
 
@@ -140,8 +140,8 @@ else
 {
     <div class="publico">
         <div class="publico-marca">
-            <span class="marca-logo" aria-hidden="true">PV</span>
-            <span class="marca-texto">PosVentas<small>Punto de venta para tu comercio</small></span>
+            <LogoPosVentas Tamanio="52" Clase="marca-logo" />
+            <span class="marca-texto"><span>Pos<span class="marca-acento">Ventas</span></span><small>Punto de venta para tu comercio</small></span>
         </div>
         @Body
         <p class="publico-pie">© HS Tech</p>
