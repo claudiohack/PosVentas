@@ -1,0 +1,63 @@
+@* Selector de emoji para el ícono del producto, agrupado por rubro. Opcional: "Sin ícono" muestra la inicial. *@
+<div class="selector-emoji">
+    <div class="selector-emoji-actual">
+        <span class="selector-emoji-vista" aria-hidden="true">@(string.IsNullOrWhiteSpace(Valor) ? "—" : Valor)</span>
+        <button type="button" class="btn-secundario" @onclick="() => abierto = !abierto" aria-expanded="@(abierto ? "true" : "false")">
+            @(abierto ? "Cerrar" : string.IsNullOrWhiteSpace(Valor) ? "Elegir ícono" : "Cambiar")
+        </button>
+        @if (!string.IsNullOrWhiteSpace(Valor))
+        {
+            <button type="button" class="btn-link" @onclick="() => ElegirAsync(null)">Sin ícono</button>
+        }
+    </div>
+
+    @if (abierto)
+    {
+        <div class="selector-emoji-panel" role="listbox" aria-label="Íconos por rubro">
+            @foreach (var (rubro, emojis) in Rubros)
+            {
+                <div class="selector-emoji-rubro">
+                    <span class="selector-emoji-titulo">@rubro</span>
+                    <div class="selector-emoji-grilla">
+                        @foreach (var e in emojis)
+                        {
+                            <button type="button" class="selector-emoji-opcion @(e == Valor ? "elegido" : null)" role="option"
+                                    aria-selected="@(e == Valor ? "true" : "false")" title="@e" @onclick="() => ElegirAsync(e)">@e</button>
+                        }
+                    </div>
+                </div>
+            }
+            <label class="selector-emoji-otro">
+                ¿Otro? Pegá un emoji:
+                <input type="text" maxlength="16" placeholder="🙂" @onchange="e => ElegirAsync(e.Value?.ToString())" />
+            </label>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public string? Valor { get; set; }
+    [Parameter] public EventCallback<string?> ValorChanged { get; set; }
+
+    private bool abierto;
+
+    private static readonly (string Rubro, string[] Emojis)[] Rubros =
+    [
+        ("Indumentaria", ["👕", "👚", "👖", "👗", "🩳", "🧥", "🧢", "👟", "👠", "🧦", "👜", "🎒"]),
+        ("Almacén", ["🥛", "🍞", "🧀", "🥚", "🍝", "🍚", "🥫", "☕", "🍫", "🍪", "🧂", "🍯"]),
+        ("Bebidas", ["🥤", "🧃", "💧", "🧉", "🍺", "🍷"]),
+        ("Frutas y verduras", ["🍎", "🍌", "🍊", "🍅", "🥔", "🥕", "🥬", "🧅"]),
+        ("Limpieza e higiene", ["🧴", "🧼", "🧻", "🧽", "🪥", "🧹"]),
+        ("Ferretería", ["🔨", "🔧", "🪛", "🔩", "🪚", "🧰", "💡", "🔌", "🪣", "🧱"]),
+        ("Librería y kiosco", ["✏️", "📓", "📚", "✂️", "🍬", "🎁", "🔋", "📱"]),
+        ("Farmacia y mascotas", ["💊", "🩹", "🌡️", "🐶", "🐱", "🦴"]),
+        ("Varios", ["⭐", "📦", "🏷️", "🛒"])
+    ];
+
+    private async Task ElegirAsync(string? emoji)
+    {
+        Valor = string.IsNullOrWhiteSpace(emoji) ? null : emoji.Trim();
+        abierto = false;
+        await ValorChanged.InvokeAsync(Valor);
+    }
+}

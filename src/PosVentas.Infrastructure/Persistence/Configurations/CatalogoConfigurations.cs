@@ -35,6 +35,9 @@ internal sealed class ProductoConfiguration : IEntityTypeConfiguration<Producto>
 
         builder.Property(p => p.Nombre).IsRequired().HasMaxLength(Producto.LongitudMaximaNombre);
         builder.Property(p => p.CodigoBarras).HasMaxLength(Producto.LongitudMaximaCodigoBarras);
+        builder.Property(p => p.Icono).HasMaxLength(Producto.LongitudMaximaIcono); // nvarchar: emojis
+        // Grilla de acceso rápido del mostrador: favoritos activos del comercio
+        builder.HasIndex(p => new { p.TenantId, p.EsFavorito });
 
         builder.ComplexProperty(p => p.PrecioCompra, money =>
         {

@@ -13,6 +13,9 @@ public sealed class Producto : TenantEntity
 
     public const int LongitudMaximaCodigoBarras = 32;
 
+    /// <summary>Unidades UTF-16: alcanza para un emoji compuesto (piel, género, ZWJ) sin admitir textos.</summary>
+    public const int LongitudMaximaIcono = 16;
+
     public Sku Sku { get; private set; } = null!;
 
     /// <summary>Código de barras (EAN-13, EAN-8, UPC o interno). Opcional y único por comercio.</summary>
@@ -30,6 +33,12 @@ public sealed class Producto : TenantEntity
 
     public Guid CategoriaId { get; private set; }
     public Categoria? Categoria { get; private set; }
+
+    /// <summary>Ícono opcional para el mostrador: un emoji (texto corto, sin archivos). Null = se muestra la inicial.</summary>
+    public string? Icono { get; private set; }
+
+    /// <summary>Aparece en la grilla de acceso rápido del mostrador.</summary>
+    public bool EsFavorito { get; private set; }
 
     /// <summary>Concurrencia optimista: evita que dos cajas descuenten el mismo stock a la vez.</summary>
     public byte[] RowVersion { get; private set; } = [];
@@ -83,6 +92,22 @@ public sealed class Producto : TenantEntity
 
     public static string? NormalizarCodigoBarras(string? codigo) =>
         string.IsNullOrWhiteSpace(codigo) ? null : codigo.Trim().ToUpperInvariant();
+
+    /// <summary>Emoji del mostrador. Se admite un emoji (o una secuencia corta, como 🧑‍🍳), nunca texto común.</summary>
+    public void AsignarIcono(string? icono)
+    {
+        var valor = string.IsNullOrWhiteSpace(icono) ? null : icono.Trim();
+        if (valor is not null && (valor.Length > LongitudMaximaIcono || valor.Any(c => char.IsLetterOrDigit(c) || char.IsWhiteSpace(c) || char.IsControl(c))))
+            throw new DomainException("El ícono tiene que ser un emoji (por ejemplo 👕 o 🥛), no texto.");
+        Icono = valor;
+        MarcarModificado();
+    }
+
+    public void MarcarFavorito(bool favorito)
+    {
+        EsFavorito = favorito;
+        MarcarModificado();
+    }
 
     /// <summary>
     /// Fija un precio de venta exacto y recalcula el margen sobre el costo. Si después cambia el costo

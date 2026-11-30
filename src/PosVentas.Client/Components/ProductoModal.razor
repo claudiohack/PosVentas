@@ -48,6 +48,19 @@
             <label class="check"><InputCheckbox @bind-Value="f.VenderSinStock" /> Permitir vender sin stock</label>
         </div>
 
+        <fieldset class="grupo-mostrador">
+            <legend>En el mostrador</legend>
+            <div class="grupo-mostrador-fila">
+                <div>
+                    <span class="etiqueta-campo">Ícono</span>
+                    <SelectorEmoji @bind-Valor="f.Icono" />
+                    <ValidationMessage For="() => f.Icono" />
+                </div>
+                <label class="check"><InputCheckbox @bind-Value="f.EsFavorito" /> Mostrar en el acceso rápido de Vender</label>
+            </div>
+            <p class="ayuda">Opcional. Sin ícono se muestra la inicial del nombre.</p>
+        </fieldset>
+
         <p class="vista-precio">
             Precio de venta: <strong>@Pesos(f.PrecioNeto)</strong> + IVA = <strong>@Pesos(f.PrecioFinal)</strong>
             @if (f.MargenResultante is { } margen)
