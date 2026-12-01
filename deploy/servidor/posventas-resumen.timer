@@ -1,0 +1,9 @@
+[Unit]
+Description=Resumen semanal de PosVentas (lunes 12:00 UTC = 09:00 Argentina)
+
+[Timer]
+OnCalendar=Mon *-*-* 12:00:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target

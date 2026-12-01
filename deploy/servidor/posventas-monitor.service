@@ -1,0 +1,9 @@
+[Unit]
+Description=Monitoreo de PosVentas (avisa por correo si algo falla)
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/posventas-monitor
+# exit 1 = se detectó un problema (ya informado por correo): no es un fallo del monitor
+SuccessExitStatus=1
