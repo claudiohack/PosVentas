@@ -1,0 +1,7 @@
+[Unit]
+Description=Resumen semanal del monitoreo de PosVentas (y mantiene activa la API key de Brevo)
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/posventas-monitor --resumen

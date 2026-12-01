@@ -1,0 +1,9 @@
+[Unit]
+Description=Backup diario de PosVentas (base + claves de Data Protection)
+After=mssql-server.service
+Requires=mssql-server.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/posventas-backup
+Nice=10

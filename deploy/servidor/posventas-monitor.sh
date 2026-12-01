@@ -1,0 +1,120 @@
+#!/usr/bin/env bash
+# Monitoreo de PosVentas (lo ejecuta posventas-monitor.timer cada 5 minutos). Basado en el de ContratistaSaaS.
+# Revisa: servicios, la app en el servidor y desde internet, disco, memoria, antigüedad del backup (base y
+# claves) y vencimiento del certificado https. Avisa por correo (API de Brevo) cuando algo falla DOS chequeos
+# seguidos y cuando se recupera; sin avisos repetidos mientras dura el problema.
+# Uso manual: posventas-monitor            -> un chequeo
+#             posventas-monitor --prueba   -> envía un correo de prueba
+# Configuración (sin secretos): /etc/posventas/monitor.conf. La API key de Brevo se lee del archivo de
+# secretos de la app (/etc/posventas/posventas.env, root 600). Sin API key, chequea igual pero no manda correos.
+set -u
+
+source /etc/posventas/monitor.conf   # DESTINO, REMITENTE, RESPONDER_A, HOST_PUBLICO, DISCO_MAX_PCT, MEMORIA_MIN_MB, BACKUP_MAX_HORAS, CERT_MIN_DIAS
+API_KEY="$(grep '^Email__BrevoApiKey=' /etc/posventas/posventas.env 2>/dev/null | cut -d= -f2-)"
+ESTADO_DIR=/var/lib/posventas-monitor
+install -d -m 700 "$ESTADO_DIR"
+export DESTINO REMITENTE RESPONDER_A
+
+enviar() {   # $1 asunto, $2 cuerpo (texto plano). Devuelve el código HTTP de Brevo (201 = enviado).
+    if [ -z "$API_KEY" ]; then echo "sin-api-key"; return 0; fi
+    local html
+    html="$(printf '%s' "$2" | python3 -c 'import sys,html; print("<br>".join(html.escape(l) for l in sys.stdin.read().splitlines()))')"
+    python3 - "$1" "$html" <<'PY' | curl -s -o /dev/null -w '%{http_code}' -X POST https://api.brevo.com/v3/smtp/email \
+        -H "api-key: $API_KEY" -H 'Content-Type: application/json' --data-binary @- ; echo
+import json, os, sys
+print(json.dumps({"sender": {"name": "PosVentas", "email": os.environ["REMITENTE"]},
+                  "replyTo": {"email": os.environ["RESPONDER_A"]},
+                  "to": [{"email": os.environ["DESTINO"]}], "subject": sys.argv[1],
+                  "htmlContent": f"<p style='font-family:Arial'>{sys.argv[2]}</p>"}))
+PY
+}
+
+# Resumen semanal (posventas-resumen.timer): confirma que el monitoreo sigue vivo y mantiene activa la API key de
+# Brevo (caduca tras 90 días sin uso; los avisos solo salen cuando algo falla).
+if [ "${1:-}" = "--resumen" ]; then
+    chequeo=$("$0" --solo-chequeo 2>&1); estado=$([ "$chequeo" = "OK" ] && echo "Todo funciona" || echo "HAY PROBLEMAS")
+    ultimo=$(ls -1t /var/opt/mssql/backup/PosVentasSaaS_*.bak.gz 2>/dev/null | head -1)
+    vence=$(openssl x509 -enddate -noout -in "/etc/letsencrypt/live/$HOST_PUBLICO/fullchain.pem" 2>/dev/null | cut -d= -f2)
+    datos=$(SQLCMDPASSWORD="$(cat /root/.posventas-db)" /opt/mssql-tools18/bin/sqlcmd -S localhost -U posventas_app -d PosVentasSaaS -C -h -1 -W -Q "SET NOCOUNT ON; SELECT CAST((SELECT COUNT(*) FROM Comercios WHERE EsPlataforma = 0) AS varchar) + ' comercios, ' + CAST((SELECT COUNT(*) FROM Ventas WHERE FechaUtc >= DATEADD(day, -7, SYSUTCDATETIME())) AS varchar) + ' ventas en los últimos 7 días'" 2>/dev/null | tr -d '\r')
+    echo "Resumen: HTTP $(enviar "[PosVentas] $estado - resumen semanal" "Estado: $chequeo
+
+Último backup: $(basename "${ultimo:-ninguno}") ($(du -h "$ultimo" 2>/dev/null | cut -f1)). Backups guardados: $(ls /var/opt/mssql/backup/PosVentasSaaS_*.bak.gz 2>/dev/null | wc -l)
+Disco: $(df --output=pcent / | tail -1 | tr -d ' ') usado. Memoria disponible: $(awk '/MemAvailable/ {print int($2/1024)}' /proc/meminfo) MB. Swap usada: $(free -m | awk '/Swap/ {print $3}') MB.
+Certificado https vence: $vence
+Servidor encendido desde: $(uptime -s) UTC
+Uso: ${datos:-sin datos}
+
+$(hostname) - $(date -u '+%d/%m/%Y %H:%M') UTC")"
+    exit 0
+fi
+
+if [ "${1:-}" = "--prueba" ]; then
+    echo "Correo de prueba: HTTP $(enviar "[PosVentas] Prueba del monitoreo" "El monitoreo de $HOST_PUBLICO funciona y te va a avisar a esta casilla si algo falla.
+Servidor: $(hostname) - $(date -u '+%d/%m/%Y %H:%M') UTC")"
+    exit 0
+fi
+
+problemas=()
+
+for servicio in posventas-api mssql-server nginx; do
+    systemctl is-active --quiet "$servicio" || problemas+=("El servicio $servicio no está activo")
+done
+
+codigo_local=$(curl -s -o /dev/null -m 15 -w '%{http_code}' -H "Host: $HOST_PUBLICO" -H 'X-Forwarded-Proto: https' http://127.0.0.1:5100/health)
+[ "$codigo_local" = "200" ] || problemas+=("La API no responde en el servidor (/health HTTP $codigo_local)")
+
+codigo_publico=$(curl -s -o /dev/null -m 20 -w '%{http_code}' "https://$HOST_PUBLICO/health")
+[ "$codigo_publico" = "200" ] || problemas+=("https://$HOST_PUBLICO no responde desde internet (HTTP $codigo_publico)")
+
+disco=$(df --output=pcent / | tail -1 | tr -dc '0-9')
+[ "$disco" -lt "$DISCO_MAX_PCT" ] || problemas+=("Disco al $disco% (límite $DISCO_MAX_PCT%)")
+
+memoria=$(awk '/MemAvailable/ {print int($2/1024)}' /proc/meminfo)
+[ "$memoria" -ge "$MEMORIA_MIN_MB" ] || problemas+=("Memoria disponible: $memoria MB (mínimo $MEMORIA_MIN_MB MB)")
+
+for patron in 'PosVentasSaaS_*.bak.gz' 'claves-dataprotection_*.tar.gz'; do
+    ultimo=$(ls -1t /var/opt/mssql/backup/$patron 2>/dev/null | head -1)
+    if [ -z "$ultimo" ]; then
+        problemas+=("No hay ningún backup ($patron)")
+    else
+        horas=$(( ( $(date +%s) - $(stat -c %Y "$ultimo") ) / 3600 ))
+        [ "$horas" -lt "$BACKUP_MAX_HORAS" ] || problemas+=("El último backup ($patron) tiene $horas horas (límite $BACKUP_MAX_HORAS)")
+    fi
+done
+
+vence=$(openssl x509 -enddate -noout -in "/etc/letsencrypt/live/$HOST_PUBLICO/fullchain.pem" 2>/dev/null | cut -d= -f2)
+if [ -n "$vence" ]; then
+    dias=$(( ( $(date -d "$vence" +%s) - $(date +%s) ) / 86400 ))
+    [ "$dias" -ge "$CERT_MIN_DIAS" ] || problemas+=("El certificado https vence en $dias días (no se está renovando)")
+fi
+
+# --solo-chequeo: los chequeos sin tocar el estado de alertas ni mandar correos (lo usa el resumen semanal)
+if [ "${1:-}" = "--solo-chequeo" ]; then
+    if [ ${#problemas[@]} -eq 0 ]; then echo OK; else printf '%s\n' "${problemas[@]}"; fi
+    exit 0
+fi
+
+anterior=$(cat "$ESTADO_DIR/estado" 2>/dev/null || echo ok)
+if [ ${#problemas[@]} -eq 0 ]; then
+    if [ "$anterior" = "alertado" ]; then
+        enviar "[PosVentas] Recuperado: todo funciona" "Todos los chequeos de $HOST_PUBLICO volvieron a estar bien.
+$(date -u '+%d/%m/%Y %H:%M') UTC" >/dev/null
+    fi
+    echo ok > "$ESTADO_DIR/estado"
+    echo "OK"
+else
+    detalle=$(printf '%s\n' "${problemas[@]}")
+    echo "$detalle"
+    case "$anterior" in
+        ok) echo sospecha > "$ESTADO_DIR/estado" ;;
+        sospecha)
+            enviar "[PosVentas] ALERTA: hay un problema en producción" "Detectado en dos chequeos seguidos:
+$detalle
+
+Servidor: $(hostname) - $(date -u '+%d/%m/%Y %H:%M') UTC
+Últimas líneas del log de la API:
+$(journalctl -u posventas-api --no-pager -n 8 -o cat 2>/dev/null | cut -c1-160)" >/dev/null
+            echo alertado > "$ESTADO_DIR/estado" ;;
+    esac
+    exit 1
+fi
