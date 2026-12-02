@@ -54,6 +54,33 @@ internal sealed class InvitacionComercioConfiguration : IEntityTypeConfiguration
     }
 }
 
+internal sealed class RegistroPendienteConfiguration : IEntityTypeConfiguration<RegistroPendiente>
+{
+    public void Configure(EntityTypeBuilder<RegistroPendiente> builder)
+    {
+        builder.ToTable("RegistrosPendientes");
+        builder.HasKey(r => r.Id);
+        builder.Property(r => r.Id).ValueGeneratedNever();
+
+        builder.Property(r => r.Email).IsRequired().HasMaxLength(Usuario.LongitudMaximaEmail);
+        builder.Property(r => r.NombreComercio).IsRequired().HasMaxLength(Comercio.LongitudMaximaNombre);
+        builder.Property(r => r.Slug).IsRequired().HasMaxLength(Comercio.LongitudMaximaSlug);
+        builder.Property(r => r.Cuit).HasMaxLength(13);
+        builder.Property(r => r.NombreAdministrador).IsRequired().HasMaxLength(Usuario.LongitudMaximaNombre);
+        builder.Property(r => r.Username).IsRequired().HasMaxLength(Usuario.LongitudMaximaUsername);
+        builder.Property(r => r.PasswordHash).IsRequired().HasMaxLength(100);
+        builder.Property(r => r.TokenHash).IsRequired().HasMaxLength(RegistroPendiente.LongitudHash).IsFixedLength();
+        builder.Property(r => r.RowVersion).IsRowVersion();
+
+        builder.HasOne<Comercio>().WithMany().HasForeignKey(r => r.ComercioCreadoId).OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasIndex(r => r.TokenHash).IsUnique();
+        // Una prueba gratuita por email: a lo sumo un registro confirmado por email (también sirve para buscar por email)
+        builder.HasIndex(r => r.Email).IsUnique().HasFilter("[ConfirmadoUtc] IS NOT NULL")
+            .HasDatabaseName("UX_RegistrosPendientes_Email_Confirmado");
+    }
+}
+
 internal sealed class UsuarioConfiguration : IEntityTypeConfiguration<Usuario>
 {
     public void Configure(EntityTypeBuilder<Usuario> builder)

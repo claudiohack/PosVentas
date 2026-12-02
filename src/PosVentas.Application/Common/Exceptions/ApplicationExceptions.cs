@@ -15,6 +15,14 @@ public sealed class CredencialesInvalidasException()
 public sealed class InvitacionInvalidaException()
     : Exception("La invitación no es válida o ya venció. Pedile a HS Tech una nueva.");
 
+/// <summary>El enlace de confirmación del registro abierto no existe, ya se usó o venció (400).</summary>
+public sealed class ConfirmacionRegistroInvalidaException()
+    : Exception("El enlace de confirmación no es válido o ya venció. Volvé a registrarte para recibir uno nuevo.");
+
+/// <summary>No se pudo enviar un correo indispensable (p. ej. la confirmación del registro). Reintentable (503).</summary>
+public sealed class CorreoNoDisponibleException()
+    : Exception("No pudimos enviarte el mail de confirmación. Probá de nuevo en unos minutos.");
+
 /// <summary>El archivo subido no es una planilla legible o no tiene el formato esperado.</summary>
 public sealed class PlanillaInvalidaException(string message) : Exception(message);
 

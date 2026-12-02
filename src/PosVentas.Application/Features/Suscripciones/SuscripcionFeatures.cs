@@ -347,6 +347,32 @@ public sealed class RegistrarPagoManualCommandHandler(IApplicationDbContext db, 
     }
 }
 
+/// <summary>Suma días a la prueba gratuita de un comercio (cortesía comercial). Solo mientras está en prueba.</summary>
+public sealed record ExtenderPruebaCommand(Guid ComercioId, int Dias)
+    : IRequest<ComercioSuscripcionDto>, IRequiereAdministradorPlataforma;
+
+public sealed class ExtenderPruebaCommandValidator : AbstractValidator<ExtenderPruebaCommand>
+{
+    public ExtenderPruebaCommandValidator()
+    {
+        RuleFor(x => x.ComercioId).NotEmpty();
+        RuleFor(x => x.Dias).InclusiveBetween(1, Suscripcion.DiasMaximosExtension)
+            .WithMessage($"La extensión debe ser de 1 a {Suscripcion.DiasMaximosExtension} días.");
+    }
+}
+
+public sealed class ExtenderPruebaCommandHandler(IApplicationDbContext db, SuscripcionActual actual)
+    : IRequestHandler<ExtenderPruebaCommand, ComercioSuscripcionDto>
+{
+    public async Task<ComercioSuscripcionDto> Handle(ExtenderPruebaCommand r, CancellationToken ct)
+    {
+        var (comercio, suscripcion) = await GestionSuscripciones.ObtenerAsync(db, r.ComercioId, ct);
+        suscripcion.ExtenderPrueba(r.Dias, actual.AhoraUtc);
+        await db.SaveChangesAsync(ct);
+        return await GestionSuscripciones.ToDtoAsync(db, comercio, suscripcion, actual.AhoraUtc, ct);
+    }
+}
+
 internal static class GestionSuscripciones
 {
     public static async Task<(Comercio Comercio, Suscripcion Suscripcion)> ObtenerAsync(IApplicationDbContext db, Guid comercioId, CancellationToken ct)

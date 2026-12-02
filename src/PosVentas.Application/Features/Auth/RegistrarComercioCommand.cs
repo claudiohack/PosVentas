@@ -58,18 +58,44 @@ public sealed class RegistrarComercioCommandHandler(
         if (invitacion is null || !invitacion.EstaVigente)
             throw new InvitacionInvalidaException();
 
-        var slug = Comercio.NormalizarSlug(request.Slug);
-        if (await db.Comercios.AnyAsync(c => c.Slug == slug, cancellationToken))
+        var alta = await AltaComercio.CrearAsync(db, tenant, reloj, new AltaComercio.Datos(
+            request.NombreComercio, request.Slug, request.Cuit, request.NombreAdministrador, request.Username,
+            passwordHasher.Hash(request.Password), Email: null), cancellationToken);
+        invitacion.Consumir(alta.Comercio.Id);
+
+        // Una sola transacción: comercio, datos iniciales y la invitación consumida. Su RowVersion hace que
+        // dos altas simultáneas con el mismo token no puedan confirmarse ambas (la segunda recibe 409).
+        await db.SaveChangesAsync(cancellationToken);
+
+        return await AltaComercio.RespuestaAsync(db, tokenGenerator, reloj, alta, cancellationToken);
+    }
+}
+
+/// <summary>
+/// Creación de un comercio nuevo con todo lo que necesita para arrancar, común a la invitación y al registro abierto:
+/// prueba gratuita con el plan predeterminado, roles de sistema, su Administrador, Consumidor Final genérico,
+/// categoría General y Caja Principal. Agrega todo al contexto; el que llama hace el SaveChanges (una transacción).
+/// </summary>
+internal static class AltaComercio
+{
+    public sealed record Datos(string NombreComercio, string Slug, string? Cuit, string NombreAdministrador, string Username,
+        string PasswordHash, string? Email);
+
+    public sealed record Resultado(Comercio Comercio, Usuario Administrador, Rol RolAdministrador);
+
+    public static async Task<Resultado> CrearAsync(IApplicationDbContext db, ICurrentTenantService tenant, IReloj reloj, Datos d, CancellationToken ct)
+    {
+        var slug = Comercio.NormalizarSlug(d.Slug);
+        if (await db.Comercios.AnyAsync(c => c.Slug == slug, ct))
             throw new ConflictException($"El identificador de comercio '{slug}' ya está en uso.");
 
-        var comercio = Comercio.Crear(request.NombreComercio, slug, request.Cuit);
+        var comercio = Comercio.Crear(d.NombreComercio, slug, d.Cuit);
         db.Comercios.Add(comercio);
 
         // Prueba gratuita con el plan predeterminado (lo define HS Tech en la administración de planes).
-        var plan = await db.Planes.Include(p => p.Modulos).SingleOrDefaultAsync(p => p.EsPredeterminado, cancellationToken)
+        var plan = await db.Planes.Include(p => p.Modulos).SingleOrDefaultAsync(p => p.EsPredeterminado, ct)
             ?? throw new DomainException("No hay un plan predeterminado para la prueba gratuita. Avisale a HS Tech.");
-        var suscripcion = Suscripcion.IniciarPrueba(comercio.Id, plan, reloj.AhoraUtc);
-        db.Suscripciones.Add(suscripcion);
+        db.Suscripciones.Add(Suscripcion.IniciarPrueba(comercio.Id, plan, reloj.AhoraUtc));
 
         // A partir de acá todo lo que se cree queda asignado a este comercio.
         tenant.EstablecerTenant(comercio.Id);
@@ -79,26 +105,22 @@ public sealed class RegistrarComercioCommandHandler(
         db.Roles.AddRange(roles);
         var rolAdministrador = roles.Single(r => r.EsAdministrador);
 
-        var admin = Usuario.Crear(
-            request.NombreAdministrador,
-            request.Username,
-            passwordHasher.Hash(request.Password),
-            rolAdministrador);
-
+        var admin = Usuario.Crear(d.NombreAdministrador, d.Username, d.PasswordHash, rolAdministrador, d.Email);
         db.Usuarios.Add(admin);
         db.Clientes.Add(Cliente.CrearConsumidorFinalGenerico());
         db.Categorias.Add(Categoria.Crear("General", "Categoría por defecto", 0));
         db.Cajas.Add(Caja.Crear("Caja Principal"));
-
         admin.RegistrarLogin();
-        invitacion.Consumir(comercio.Id);
 
-        // Una sola transacción: comercio, datos iniciales y la invitación consumida. Su RowVersion hace que
-        // dos altas simultáneas con el mismo token no puedan confirmarse ambas (la segunda recibe 409).
-        await db.SaveChangesAsync(cancellationToken);
+        return new Resultado(comercio, admin, rolAdministrador);
+    }
 
-        var token = tokenGenerator.Generar(admin, rolAdministrador);
-        var vigente = await SuscripcionActual.ConsultarAsync(db, comercio.Id, reloj.AhoraUtc, cancellationToken);
-        return AuthResponse.Crear(token, admin, rolAdministrador, comercio, esAdministradorPlataforma: false, vigente);
+    /// <summary>JWT del Administrador recién creado (entra directo a la app).</summary>
+    public static async Task<AuthResponse> RespuestaAsync(IApplicationDbContext db, IJwtTokenGenerator tokenGenerator, IReloj reloj,
+        Resultado alta, CancellationToken ct)
+    {
+        var token = tokenGenerator.Generar(alta.Administrador, alta.RolAdministrador);
+        var vigente = await SuscripcionActual.ConsultarAsync(db, alta.Comercio.Id, reloj.AhoraUtc, ct);
+        return AuthResponse.Crear(token, alta.Administrador, alta.RolAdministrador, alta.Comercio, esAdministradorPlataforma: false, vigente);
     }
 }

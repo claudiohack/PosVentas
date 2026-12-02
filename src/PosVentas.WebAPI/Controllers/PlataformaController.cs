@@ -75,4 +75,15 @@ public sealed class PlataformaController(ISender mediator) : ControllerBase
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<ComercioSuscripcionDto>> RegistrarPago(Guid id, PagoManualRequest request, CancellationToken ct)
         => Ok(await mediator.Send(new RegistrarPagoManualCommand(id, request.Meses, request.Monto, request.Nota), ct));
+
+    public sealed record ExtenderPruebaRequest(int Dias);
+
+    /// <summary>Suma días a la prueba gratuita (desde su vencimiento, o desde hoy si ya venció). Solo comercios en prueba.</summary>
+    [HttpPost("comercios/{id:guid}/extender-prueba")]
+    [ProducesResponseType<ComercioSuscripcionDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status422UnprocessableEntity)]
+    public async Task<ActionResult<ComercioSuscripcionDto>> ExtenderPrueba(Guid id, ExtenderPruebaRequest request, CancellationToken ct)
+        => Ok(await mediator.Send(new ExtenderPruebaCommand(id, request.Dias), ct));
 }

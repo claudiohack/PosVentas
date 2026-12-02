@@ -35,6 +35,9 @@ public sealed class PosVentasApiFactory : WebApplicationFactory<Program>, IAsync
     /// <summary>Reloj de la lógica de suscripciones (adelantable).</summary>
     public RelojDePrueba Reloj { get; } = new();
 
+    /// <summary>Correo simulado (confirmación y bienvenida del registro abierto).</summary>
+    public EmailSenderFalso Correo { get; } = new();
+
     /// <summary>
     /// Base de esta corrida. Por defecto, SQL Server local con autenticación de Windows. En CI (Linux, sin
     /// autenticación integrada) se pasa una conexión completa sin base en POSVENTAS_TEST_CONNECTION, p. ej.
@@ -59,6 +62,9 @@ public sealed class PosVentasApiFactory : WebApplicationFactory<Program>, IAsync
         builder.UseSetting("ConnectionStrings:PosVentas", ConnectionString);
         builder.UseSetting("Jwt:SigningKey", ClaveFirmaJwt);
         builder.UseSetting("RateLimiting:AuthPorMinuto", "100000");
+        builder.UseSetting("RateLimiting:RegistroPorHora", "100000");
+        builder.UseSetting("Registro:Abierto", "true");
+        builder.UseSetting("Registro:UrlPublica", "https://pos.test");
         builder.UseSetting("Plataforma:Slug", SlugPlataforma);
         builder.UseSetting("Plataforma:AdminUsuario", UsuarioPlataforma);
         builder.UseSetting("Plataforma:AdminPassword", PasswordPlataforma);
@@ -83,6 +89,10 @@ public sealed class PosVentasApiFactory : WebApplicationFactory<Program>, IAsync
             // Reloj de las suscripciones, adelantable para probar vencimientos.
             services.RemoveAll<IReloj>();
             services.AddSingleton<IReloj>(Reloj);
+
+            // Correo simulado: los tests nunca mandan mails reales.
+            services.RemoveAll<IEmailSender>();
+            services.AddSingleton<IEmailSender>(Correo);
         });
     }
 

@@ -41,6 +41,28 @@ public sealed class PosVentasApi(HttpClient http, SesionService sesion)
         return await LeerAsync<AuthResponse>(respuesta, ct);
     }
 
+    public async Task<EstadoRegistroDto> ObtenerEstadoRegistroAsync(CancellationToken ct = default)
+    {
+        using var respuesta = await http.GetAsync("api/auth/registro-abierto", ct);
+        return await LeerAsync<EstadoRegistroDto>(respuesta, ct);
+    }
+
+    /// <summary>Registro abierto: no crea el comercio, manda el mail de confirmación.</summary>
+    public async Task<SolicitudRegistroDto> SolicitarRegistroAsync(RegistroComercioFormulario f, CancellationToken ct = default)
+    {
+        using var respuesta = await http.PostAsJsonAsync("api/auth/registro-abierto", new
+        {
+            f.NombreComercio, f.Slug, f.Cuit, f.NombreAdministrador, f.Username, f.Password, f.Email, f.Sitio
+        }, Json, ct);
+        return await LeerAsync<SolicitudRegistroDto>(respuesta, ct);
+    }
+
+    public async Task<AuthResponse> ConfirmarRegistroAsync(string token, CancellationToken ct = default)
+    {
+        using var respuesta = await http.PostAsJsonAsync("api/auth/registro-abierto/confirmar", new { token }, Json, ct);
+        return await LeerAsync<AuthResponse>(respuesta, ct);
+    }
+
     // ---------- Invitaciones (administradores de la plataforma) ----------
 
     public Task<List<InvitacionDto>> ObtenerInvitacionesAsync(CancellationToken ct = default) =>
@@ -99,6 +121,9 @@ public sealed class PosVentasApi(HttpClient http, SesionService sesion)
 
     public Task<ComercioSuscripcionDto> RegistrarPagoManualAsync(Guid comercioId, int meses, decimal? monto, string? nota, CancellationToken ct = default) =>
         EnviarAsync<ComercioSuscripcionDto>(HttpMethod.Post, $"api/plataforma/comercios/{comercioId}/pagos", new { meses, monto, nota }, ct);
+
+    public Task<ComercioSuscripcionDto> ExtenderPruebaAsync(Guid comercioId, int dias, CancellationToken ct = default) =>
+        EnviarAsync<ComercioSuscripcionDto>(HttpMethod.Post, $"api/plataforma/comercios/{comercioId}/extender-prueba", new { dias }, ct);
 
     // ---------- Categorías ----------
 

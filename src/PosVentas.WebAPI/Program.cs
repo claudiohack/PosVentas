@@ -80,6 +80,7 @@ builder.Services.AddAuthorizationBuilder()
 
 // ---------- Rate limiting en endpoints de autenticación ----------
 var authPermitLimit = builder.Configuration.GetValue("RateLimiting:AuthPorMinuto", 10);
+var registroPermitLimit = builder.Configuration.GetValue("RateLimiting:RegistroPorHora", 5);
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -90,6 +91,16 @@ builder.Services.AddRateLimiter(options =>
             {
                 PermitLimit = authPermitLimit,
                 Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            }));
+    options.AddPolicy(RateLimitPolicies.Registro, httpContext =>
+        RateLimitPartition.GetSlidingWindowLimiter(
+            httpContext.Connection.RemoteIpAddress?.ToString() ?? "desconocido",
+            _ => new SlidingWindowRateLimiterOptions
+            {
+                PermitLimit = registroPermitLimit,
+                Window = TimeSpan.FromHours(1),
+                SegmentsPerWindow = 6,
                 QueueLimit = 0
             }));
 });

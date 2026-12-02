@@ -75,6 +75,10 @@ else
                                 <td>@c.VenceUtc.ToLocalTime().ToString("dd/MM/yyyy") <small class="ayuda">(@DiasTexto(c))</small></td>
                                 <td>@(c.UltimoPagoUtc?.ToLocalTime().ToString("dd/MM/yyyy") ?? "—")</td>
                                 <td class="acciones-fila">
+                                    @if (c.EnPrueba)
+                                    {
+                                        <button class="btn-secundario" disabled="@procesando" @onclick="() => AbrirExtension(c)">Extender prueba</button>
+                                    }
                                     <button class="btn-primario" disabled="@procesando" @onclick="() => AbrirPagoAsync(c)">Registrar pago</button>
                                 </td>
                             </tr>
@@ -135,7 +139,43 @@ else
     </div>
 }
 
+@if (extendiendo is not null)
+{
+    var desde = extendiendo.VenceUtc > DateTime.UtcNow ? extendiendo.VenceUtc : DateTime.UtcNow;
+    <div class="modal-fondo" @onclick="CerrarExtension"></div>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="titulo-extension">
+        <h2 id="titulo-extension">Extender prueba · @extendiendo.Nombre</h2>
+        <p class="ayuda">
+            La prueba vence el @extendiendo.VenceUtc.ToLocalTime().ToString("dd/MM/yyyy")@(extendiendo.VenceUtc < DateTime.UtcNow ? " (ya venció: los días corren desde hoy)" : null).
+            Máximo @DiasMaximosExtension días por vez.
+        </p>
+        <form @onsubmit="ExtenderPruebaAsync">
+            <div class="grilla-form">
+                <label>Días a sumar <input type="number" min="1" max="@DiasMaximosExtension" @bind="diasExtension" /></label>
+            </div>
+            @if (diasExtension is >= 1 and <= DiasMaximosExtension)
+            {
+                <p class="ayuda">Nuevo vencimiento: <strong>@desde.AddDays(diasExtension).ToLocalTime().ToString("dd/MM/yyyy")</strong></p>
+            }
+            @if (errorExtension is not null)
+            {
+                <p class="error" role="alert">@errorExtension</p>
+            }
+            <div class="acciones">
+                <button type="button" class="btn-secundario" @onclick="CerrarExtension">Cancelar</button>
+                <button type="submit" class="btn-primario" disabled="@(procesando || diasExtension is < 1 or > DiasMaximosExtension)">@(procesando ? "Extendiendo…" : "Extender prueba")</button>
+            </div>
+        </form>
+    </div>
+}
+
 @code {
+    private const int DiasMaximosExtension = 90; // igual que Suscripcion.DiasMaximosExtension en el servidor
+
+    private ComercioSuscripcionDto? extendiendo;
+    private int diasExtension = 15;
+    private string? errorExtension;
+
     private List<ComercioSuscripcionDto>? comercios;
     private List<PlanDto>? planes;
     private EstadoSuscripcion? filtro;
@@ -228,6 +268,44 @@ else
         catch (HttpRequestException)
         {
             errorPago = "No se pudo conectar con el servidor.";
+        }
+        finally
+        {
+            procesando = false;
+        }
+    }
+
+    private void AbrirExtension(ComercioSuscripcionDto comercio)
+    {
+        error = mensaje = errorExtension = null;
+        diasExtension = 15;
+        extendiendo = comercio;
+    }
+
+    private void CerrarExtension()
+    {
+        if (!procesando) extendiendo = null;
+    }
+
+    private async Task ExtenderPruebaAsync()
+    {
+        if (extendiendo is null) return;
+        errorExtension = null;
+        procesando = true;
+        try
+        {
+            var actualizado = await Api.ExtenderPruebaAsync(extendiendo.ComercioId, diasExtension);
+            Reemplazar(actualizado);
+            mensaje = $"Prueba extendida: {extendiendo.Nombre} sigue en prueba hasta el {actualizado.VenceUtc.ToLocalTime():dd/MM/yyyy}.";
+            extendiendo = null;
+        }
+        catch (ApiException ex)
+        {
+            errorExtension = ex.Message;
+        }
+        catch (HttpRequestException)
+        {
+            errorExtension = "No se pudo conectar con el servidor.";
         }
         finally
         {

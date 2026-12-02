@@ -1,0 +1,65 @@
+@page "/registro/confirmar"
+@inject PosVentasApi Api
+@inject SesionService Sesion
+@inject NavigationManager Navegacion
+
+<PageTitle>Confirmar cuenta · PosVentas</PageTitle>
+
+<section class="tarjeta login">
+    @if (error is null)
+    {
+        <h1>Creando tu comercio…</h1>
+        <p class="ayuda">Estamos preparando tu cuenta y la prueba gratuita. Tarda unos segundos.</p>
+    }
+    else
+    {
+        <h1>No pudimos confirmar la cuenta</h1>
+        <p class="error" role="alert">@error</p>
+        @if (reintentable)
+        {
+            <button class="btn-primario" @onclick="ConfirmarAsync">Reintentar</button>
+        }
+        <p class="ayuda">
+            <a href="registro">Volver a registrarme</a> · <a href="/">Ingresar</a> ·
+            ¿Ayuda? <a href="mailto:posventas@hstech.com.ar">posventas@hstech.com.ar</a>
+        </p>
+    }
+</section>
+
+@code {
+    [SupplyParameterFromQuery(Name = "token")] public string? Token { get; set; }
+
+    private string? error;
+    private bool reintentable;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (string.IsNullOrWhiteSpace(Token))
+        {
+            error = "Falta el código del enlace. Abrí el botón «Confirmar mi cuenta» directamente desde el mail.";
+            return;
+        }
+        await ConfirmarAsync();
+    }
+
+    private async Task ConfirmarAsync()
+    {
+        error = null;
+        reintentable = false;
+        try
+        {
+            Sesion.Iniciar(await Api.ConfirmarRegistroAsync(Token!));
+            Navegacion.NavigateTo("/productos", replace: true); // sin el token en el historial
+        }
+        catch (ApiException ex)
+        {
+            error = ex.Message;
+            reintentable = (int)ex.Status >= 500;
+        }
+        catch (HttpRequestException)
+        {
+            error = "No se pudo conectar con el servidor.";
+            reintentable = true;
+        }
+    }
+}

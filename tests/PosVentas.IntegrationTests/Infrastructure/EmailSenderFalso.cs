@@ -1,0 +1,44 @@
+using System.Collections.Concurrent;
+using System.Text.RegularExpressions;
+using PosVentas.Application.Common.Interfaces;
+
+namespace PosVentas.IntegrationTests.Infrastructure;
+
+/// <summary>Correo simulado: guarda los mails en memoria, nunca sale a internet.</summary>
+public sealed partial class EmailSenderFalso : IEmailSender
+{
+    public sealed record Mail(string Destino, string Asunto, string Html, string Texto);
+
+    private readonly ConcurrentQueue<Mail> _enviados = new();
+
+    public bool Habilitado { get; set; } = true;
+
+    /// <summary>Si es true, el próximo envío falla (Brevo caído).</summary>
+    public bool FallarProximo { get; set; }
+
+    public IReadOnlyList<Mail> Enviados => [.. _enviados];
+
+    public IReadOnlyList<Mail> Para(string destino) =>
+        [.. _enviados.Where(m => string.Equals(m.Destino, destino, StringComparison.OrdinalIgnoreCase))];
+
+    public Task EnviarAsync(string destino, string asunto, string html, string texto, CancellationToken ct)
+    {
+        if (FallarProximo)
+        {
+            FallarProximo = false;
+            throw new HttpRequestException("Brevo simulado caído.");
+        }
+        _enviados.Enqueue(new Mail(destino, asunto, html, texto));
+        return Task.CompletedTask;
+    }
+
+    /// <summary>Token del enlace de confirmación del último mail de confirmación a ese destino.</summary>
+    public string TokenConfirmacion(string destino)
+    {
+        var mail = Para(destino).Last(m => m.Asunto == "Confirmá tu cuenta");
+        return Uri.UnescapeDataString(EnlaceToken().Match(mail.Texto).Groups[1].Value);
+    }
+
+    [GeneratedRegex(@"/registro/confirmar\?token=(\S+)")]
+    private static partial Regex EnlaceToken();
+}
