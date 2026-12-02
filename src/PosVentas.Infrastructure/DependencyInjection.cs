@@ -73,6 +73,16 @@ public static class DependencyInjection
                 sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<Application.Features.Suscripciones.MercadoPagoOptions>>().Value.TimeoutSegundos);
         });
 
+        // --- Correo saliente (confirmación de registro, bienvenida) ---
+        services.AddOptions<Email.EmailOptions>().Bind(configuration.GetSection(Email.EmailOptions.SectionName));
+        services.AddOptions<Application.Features.Auth.RegistroOptions>()
+            .Bind(configuration.GetSection(Application.Features.Auth.RegistroOptions.SectionName));
+        services.AddHttpClient<IEmailSender, Email.BrevoEmailSender>((sp, http) =>
+        {
+            http.BaseAddress = new Uri(Email.BrevoEmailSender.UrlBase);
+            http.Timeout = TimeSpan.FromSeconds(sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<Email.EmailOptions>>().Value.TimeoutSegundos);
+        });
+
         // --- Planillas Excel (importación / exportación de productos) ---
         services.AddSingleton<Application.Features.Productos.IPlanillaProductos, Planillas.PlanillaProductosExcel>();
 

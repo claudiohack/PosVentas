@@ -2,34 +2,88 @@
 @inject PosVentasApi Api
 @inject SesionService Sesion
 @inject NavigationManager Navegacion
+@inject IJSRuntime JS
 
 <PageTitle>Registrar comercio · PosVentas</PageTitle>
 
 <section class="tarjeta login">
-    <h1>Registrá tu comercio</h1>
-    <p class="ayuda">El alta es por invitación de HS Tech. El código vale una sola vez.</p>
-
-    <EditForm Model="f" OnValidSubmit="RegistrarAsync" FormName="registro">
-        <DataAnnotationsValidator />
-        <label>Código de invitación <InputText @bind-Value="f.TokenInvitacion" autocomplete="off" /><ValidationMessage For="() => f.TokenInvitacion" /></label>
-        <label>Nombre del comercio <InputText @bind-Value="f.NombreComercio" /><ValidationMessage For="() => f.NombreComercio" /></label>
-        <label>
-            Identificador (para ingresar)
-            <InputText @bind-Value="f.Slug" placeholder="almacen-don-jose" />
-            <ValidationMessage For="() => f.Slug" />
-        </label>
-        <label>CUIT (opcional) <InputText @bind-Value="f.Cuit" /><ValidationMessage For="() => f.Cuit" /></label>
-        <label>Tu nombre <InputText @bind-Value="f.NombreAdministrador" /><ValidationMessage For="() => f.NombreAdministrador" /></label>
-        <label>Usuario <InputText @bind-Value="f.Username" autocomplete="username" /><ValidationMessage For="() => f.Username" /></label>
-        <label>Contraseña <InputText type="password" @bind-Value="f.Password" autocomplete="new-password" /><ValidationMessage For="() => f.Password" /></label>
-
-        @if (error is not null)
+    @if (cargando)
+    {
+        <p>Cargando…</p>
+    }
+    else if (solicitud is not null)
+    {
+        <h1>Revisá tu correo</h1>
+        <p>Te mandamos un enlace a <strong>@solicitud.Email</strong> para confirmar la cuenta.</p>
+        <p class="ayuda">
+            Tocá el botón <em>Confirmar mi cuenta</em> del mail para crear el comercio y empezar la prueba gratuita.
+            El enlace vence en @solicitud.HorasVigencia horas. Si no lo ves en unos minutos, buscalo en Spam o Promociones
+            (llega de no-reply@hstech.com.ar).
+        </p>
+        <p class="ayuda">¿Te equivocaste de email? <a href="registro" @onclick="VolverAlFormulario" @onclick:preventDefault>Volvé a completar el registro</a>.</p>
+    }
+    else
+    {
+        <h1>@(f.ConInvitacion ? "Registrá tu comercio" : "Probá PosVentas gratis")</h1>
+        @if (f.ConInvitacion)
         {
-            <p class="error" role="alert">@error</p>
+            <p class="ayuda">Alta con invitación de HS Tech. El código vale una sola vez.</p>
+        }
+        else
+        {
+            <p class="ayuda">30 días con todas las funciones, sin tarjeta. Te mandamos un mail para confirmar la cuenta.</p>
         }
 
-        <button type="submit" class="btn-primario" disabled="@enviando">@(enviando ? "Registrando…" : "Crear comercio")</button>
-    </EditForm>
+        <EditForm Model="f" OnValidSubmit="EnviarAsync" FormName="registro">
+            <DataAnnotationsValidator />
+            @if (f.ConInvitacion)
+            {
+                <label>Código de invitación <InputText @bind-Value="f.TokenInvitacion" autocomplete="off" /><ValidationMessage For="() => f.TokenInvitacion" /></label>
+            }
+            <label>Nombre del comercio <InputText @bind-Value="f.NombreComercio" /><ValidationMessage For="() => f.NombreComercio" /></label>
+            <label>
+                Identificador (para ingresar)
+                <InputText @bind-Value="f.Slug" placeholder="almacen-don-jose" />
+                <small class="ayuda">Lo vas a escribir cada vez que ingreses: corto, en minúsculas y sin espacios.</small>
+                <ValidationMessage For="() => f.Slug" />
+            </label>
+            <label>CUIT (opcional) <InputText @bind-Value="f.Cuit" /><ValidationMessage For="() => f.Cuit" /></label>
+            <label>Tu nombre <InputText @bind-Value="f.NombreAdministrador" autocomplete="name" /><ValidationMessage For="() => f.NombreAdministrador" /></label>
+            @if (!f.ConInvitacion)
+            {
+                <label>Email <InputText type="email" @bind-Value="f.Email" autocomplete="email" /><ValidationMessage For="() => f.Email" /></label>
+            }
+            <label>Usuario <InputText @bind-Value="f.Username" autocomplete="username" /><ValidationMessage For="() => f.Username" /></label>
+            <label>Contraseña <InputText type="password" @bind-Value="f.Password" autocomplete="new-password" /><ValidationMessage For="() => f.Password" /></label>
+
+            @* Campo trampa: fuera de la vista y del teclado. Solo un robot lo completa. *@
+            <div style="position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden" aria-hidden="true">
+                <label>Sitio web <InputText @bind-Value="f.Sitio" tabindex="-1" autocomplete="off" /></label>
+            </div>
+
+            @if (error is not null)
+            {
+                <p class="error" role="alert">@error</p>
+            }
+
+            <button type="submit" class="btn-primario" disabled="@enviando">
+                @(enviando ? "Enviando…" : f.ConInvitacion ? "Crear comercio" : "Crear mi cuenta")
+            </button>
+        </EditForm>
+
+        @if (abierto && f.ConInvitacion && string.IsNullOrWhiteSpace(Token))
+        {
+            <p class="ayuda">¿No tenés código? <a href="registro" @onclick="() => CambiarModo(false)" @onclick:preventDefault>Probá gratis sin invitación</a>.</p>
+        }
+        else if (abierto && !f.ConInvitacion)
+        {
+            <p class="ayuda">¿Tenés un código de invitación? <a href="registro" @onclick="() => CambiarModo(true)" @onclick:preventDefault>Usalo acá</a>.</p>
+        }
+        else if (!abierto)
+        {
+            <p class="ayuda">¿No tenés invitación? Escribinos a <a href="mailto:posventas@hstech.com.ar">posventas@hstech.com.ar</a>.</p>
+        }
+    }
     <p class="ayuda"><a href="/">Volver a ingresar</a></p>
 </section>
 
@@ -37,27 +91,69 @@
     [SupplyParameterFromQuery(Name = "token")] public string? Token { get; set; }
 
     private readonly RegistroComercioFormulario f = new();
+    private bool cargando = true;
+    private bool abierto;
+    private SolicitudRegistroDto? solicitud;
     private string? error;
     private bool enviando;
 
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
         if (!string.IsNullOrWhiteSpace(Token))
+        {
+            // Enlace de una invitación: se usa ese camino aunque el registro abierto esté prendido.
+            f.ConInvitacion = true;
             f.TokenInvitacion = Token;
+        }
+        try
+        {
+            abierto = (await Api.ObtenerEstadoRegistroAsync()).Abierto;
+        }
+        catch (Exception ex) when (ex is ApiException or HttpRequestException)
+        {
+            abierto = false; // ante la duda, el camino que siempre funciona: la invitación
+        }
+        if (!abierto)
+            f.ConInvitacion = true;
+        cargando = false;
     }
 
-    private async Task RegistrarAsync()
+    private void CambiarModo(bool conInvitacion)
+    {
+        f.ConInvitacion = conInvitacion;
+        error = null;
+    }
+
+    private void VolverAlFormulario()
+    {
+        solicitud = null;
+        error = null;
+    }
+
+    private async Task EnviarAsync()
     {
         error = null;
         enviando = true;
+        f.Slug = f.Slug.Trim().ToLowerInvariant();
         try
         {
-            Sesion.Iniciar(await Api.RegistrarComercioAsync(f));
-            Navegacion.NavigateTo("/productos");
+            if (f.ConInvitacion)
+            {
+                Sesion.Iniciar(await Api.RegistrarComercioAsync(f));
+                await RecordarComercioAsync();
+                Navegacion.NavigateTo("/productos");
+            }
+            else
+            {
+                solicitud = await Api.SolicitarRegistroAsync(f);
+                await RecordarComercioAsync();
+            }
         }
         catch (ApiException ex)
         {
-            error = ex.Message;
+            error = ex.Status == System.Net.HttpStatusCode.TooManyRequests
+                ? "Hubo demasiados registros desde esta conexión. Probá de nuevo en una hora o escribinos a posventas@hstech.com.ar."
+                : ex.Message;
         }
         catch (HttpRequestException)
         {
@@ -66,6 +162,19 @@
         finally
         {
             enviando = false;
+        }
+    }
+
+    /// <summary>Deja el identificador listo en la pantalla de ingreso de este navegador (misma clave que Home).</summary>
+    private async Task RecordarComercioAsync()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("localStorage.setItem", "posventas.ultimoComercio", f.Slug);
+        }
+        catch (JSException)
+        {
+            // Almacenamiento bloqueado: no pasa nada, se escribe a mano.
         }
     }
 }

@@ -115,6 +115,25 @@ public sealed class Suscripcion : Entity<Guid>
         MarcarModificado();
     }
 
+    public const int DiasMaximosExtension = 90;
+
+    /// <summary>
+    /// HS Tech extiende la prueba gratuita (p. ej. mientras no haya cobro real). Si ya venció, los días corren desde hoy.
+    /// Solo vale para una suscripción que sigue en prueba: una pagada se extiende registrando un pago.
+    /// </summary>
+    public DateTime ExtenderPrueba(int dias, DateTime ahoraUtc)
+    {
+        if (!EnPrueba)
+            throw new DomainException("La suscripción ya no está en prueba: para darle más tiempo, registrá un pago.");
+        if (dias is < 1 or > DiasMaximosExtension)
+            throw new DomainException($"La prueba se puede extender entre 1 y {DiasMaximosExtension} días.");
+
+        var desde = VenceUtc > ahoraUtc ? VenceUtc : ahoraUtc;
+        VenceUtc = desde.AddDays(dias);
+        MarcarModificado();
+        return VenceUtc;
+    }
+
     public void CambiarPlan(Plan plan)
     {
         if (plan.Id == PlanId)

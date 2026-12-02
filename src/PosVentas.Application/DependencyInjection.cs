@@ -22,6 +22,7 @@ public static class DependencyInjection
 
         services.AddOptions<Features.Facturacion.FacturacionOptions>();
         services.AddOptions<Features.Suscripciones.MercadoPagoOptions>();
+        services.AddOptions<Features.Auth.RegistroOptions>();
         services.AddScoped<Features.Facturacion.EmisorComprobantesFiscales>();
         services.AddScoped<Common.Auditoria.RegistradorAuditoria>();
         services.AddScoped<Common.Suscripciones.SuscripcionActual>();

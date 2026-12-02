@@ -36,6 +36,7 @@ public sealed class ApplicationDbContext(
     public DbSet<ComprobanteFiscal> ComprobantesFiscales => Set<ComprobanteFiscal>();
     public DbSet<AnulacionVenta> AnulacionesVenta => Set<AnulacionVenta>();
     public DbSet<InvitacionComercio> InvitacionesComercio => Set<InvitacionComercio>();
+    public DbSet<RegistroPendiente> RegistrosPendientes => Set<RegistroPendiente>();
     public DbSet<Plan> Planes => Set<Plan>();
     public DbSet<Suscripcion> Suscripciones => Set<Suscripcion>();
     public DbSet<PagoSuscripcion> PagosSuscripcion => Set<PagoSuscripcion>();

@@ -100,10 +100,23 @@ public sealed record InvitacionDto(
 
 public sealed record InvitacionCreadaDto(Guid Id, string Token, DateTime VenceUtc, string? EmailDestinatario);
 
-public sealed class RegistroComercioFormulario
+/// <summary>
+/// Alta de comercio, para los dos caminos: con código de invitación o registro abierto (con email a confirmar).
+/// <see cref="ConInvitacion"/> decide cuál de los dos datos es obligatorio.
+/// </summary>
+public sealed class RegistroComercioFormulario : IValidatableObject
 {
-    [Required(ErrorMessage = "Pegá el código de invitación.")]
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool ConInvitacion { get; set; }
+
     public string TokenInvitacion { get; set; } = string.Empty;
+
+    [EmailAddress(ErrorMessage = "Ingresá un email válido.")]
+    [StringLength(150)]
+    public string? Email { get; set; }
+
+    /// <summary>Campo trampa contra robots: oculto en la pantalla, una persona nunca lo completa.</summary>
+    public string? Sitio { get; set; }
 
     [Required(ErrorMessage = "Ingresá el nombre del comercio.")]
     [StringLength(150)]
@@ -127,4 +140,16 @@ public sealed class RegistroComercioFormulario
     [Required(ErrorMessage = "Elegí una contraseña.")]
     [StringLength(128, MinimumLength = 10, ErrorMessage = "Al menos 10 caracteres, con letras y números.")]
     public string Password { get; set; } = string.Empty;
+
+    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+    {
+        if (ConInvitacion && string.IsNullOrWhiteSpace(TokenInvitacion))
+            yield return new ValidationResult("Pegá el código de invitación.", [nameof(TokenInvitacion)]);
+        if (!ConInvitacion && string.IsNullOrWhiteSpace(Email))
+            yield return new ValidationResult("Ingresá tu email: ahí te mandamos el enlace para confirmar la cuenta.", [nameof(Email)]);
+    }
 }
+
+public sealed record EstadoRegistroDto(bool Abierto);
+
+public sealed record SolicitudRegistroDto(string Email, int HorasVigencia);

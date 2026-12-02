@@ -34,6 +34,8 @@ public sealed class GlobalExceptionMiddleware(ILogger<GlobalExceptionMiddleware>
                     .ToDictionary(g => g.Key, g => g.Select(e => e.ErrorMessage).Distinct().ToArray())),
             CredencialesInvalidasException ex => Crear(StatusCodes.Status401Unauthorized, "No autenticado.", ex.Message),
             InvitacionInvalidaException ex => Crear(StatusCodes.Status400BadRequest, "Invitación inválida.", ex.Message),
+            ConfirmacionRegistroInvalidaException ex => Crear(StatusCodes.Status400BadRequest, "Enlace inválido.", ex.Message),
+            CorreoNoDisponibleException ex => Crear(StatusCodes.Status503ServiceUnavailable, "Correo no disponible.", ex.Message),
             PlanillaInvalidaException ex => Crear(StatusCodes.Status400BadRequest, "Planilla inválida.", ex.Message),
             AfipRechazoException ex => CrearRechazoAfip(ex),
             AfipNoDisponibleException ex => CrearAfipNoDisponible(ex),

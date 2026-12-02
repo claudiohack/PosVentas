@@ -8,8 +8,8 @@ using PosVentas.Application.Features.Auth;
 namespace PosVentas.WebAPI.Controllers;
 
 /// <summary>
-/// Autenticación y alta de comercios. El alta es SOLO por invitación: un administrador de la plataforma (HS Tech)
-/// emite una invitación de un solo uso y el comercio se registra con ese token.
+/// Autenticación y alta de comercios. Dos caminos de alta: por invitación de un solo uso (socios, contadores)
+/// o el registro abierto con confirmación por email, que se habilita por configuración.
 /// </summary>
 [ApiController]
 [Route("api/auth")]
@@ -36,6 +36,39 @@ public sealed class AuthController(ISender mediator) : ControllerBase
         var respuesta = await mediator.Send(command, ct);
         return StatusCode(StatusCodes.Status201Created, respuesta);
     }
+
+    // ---------- Registro abierto (con confirmación por email; se prende con Registro:Abierto) ----------
+
+    /// <summary>Si el registro abierto está habilitado (la pantalla muestra el formulario o el aviso de contacto).</summary>
+    [HttpGet("registro-abierto")]
+    [AllowAnonymous]
+    [ProducesResponseType<EstadoRegistroDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<EstadoRegistroDto>> EstadoRegistroAbierto(CancellationToken ct)
+        => Ok(await mediator.Send(new ObtenerEstadoRegistroQuery(), ct));
+
+    /// <summary>Guarda la solicitud y manda el mail con el enlace de confirmación (vence en 48 h). No crea el comercio todavía.</summary>
+    [HttpPost("registro-abierto")]
+    [AllowAnonymous]
+    [EnableRateLimiting(RateLimitPolicies.Registro)]
+    [ProducesResponseType<SolicitudRegistroDto>(StatusCodes.Status202Accepted)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
+    [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<ActionResult<SolicitudRegistroDto>> SolicitarRegistro(SolicitarRegistroCommand command, CancellationToken ct)
+        => Accepted(await mediator.Send(command, ct));
+
+    public sealed record ConfirmarRegistroRequest(string Token);
+
+    /// <summary>Confirma el email: crea el comercio con su prueba gratuita y devuelve el JWT del administrador.</summary>
+    [HttpPost("registro-abierto/confirmar")]
+    [AllowAnonymous]
+    [ProducesResponseType<AuthResponse>(StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<AuthResponse>> ConfirmarRegistro(ConfirmarRegistroRequest request, CancellationToken ct)
+        => StatusCode(StatusCodes.Status201Created, await mediator.Send(new ConfirmarRegistroCommand(request.Token), ct));
 
     /// <summary>
     /// El alta abierta de comercios está deshabilitada: sin token responde 401, con un token común 403
