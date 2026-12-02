@@ -5,6 +5,7 @@
 # seguidos y cuando se recupera; sin avisos repetidos mientras dura el problema.
 # Uso manual: posventas-monitor            -> un chequeo
 #             posventas-monitor --prueba   -> envía un correo de prueba
+#             posventas-monitor --registros -> parte de registros de las últimas 24 h (correo solo si hay novedades)
 # Configuración (sin secretos): /etc/posventas/monitor.conf. La API key de Brevo del monitoreo
 # (Monitor__BrevoApiKey, distinta de la de la app) se lee de /etc/posventas/posventas.env (root 600).
 # Sin API key, chequea igual pero no manda correos.
@@ -48,6 +49,57 @@ Servidor encendido desde: $(uptime -s) UTC
 Uso: ${datos:-sin datos}
 
 $(hostname) - $(date -u '+%d/%m/%Y %H:%M') UTC")"
+    exit 0
+fi
+
+# Parte diario del registro abierto (posventas-registros.timer): comercios nuevos, solicitudes sin confirmar y
+# correos de PosVentas que rebotaron, de las últimas 24 horas. Solo manda correo si hubo alguna novedad.
+if [ "${1:-}" = "--registros" ]; then
+    consulta() {   # $1 SQL; una fila por línea, columnas separadas por " · "
+        SQLCMDPASSWORD="$(cat /root/.posventas-db)" /opt/mssql-tools18/bin/sqlcmd -S localhost -U posventas_app \
+            -d PosVentasSaaS -C -I -b -h -1 -W -s ' · ' -Q "SET NOCOUNT ON; $1" 2>&1 | tr -d '\r' | sed '/^$/d'
+    }
+    desde="DATEADD(hour, -24, SYSUTCDATETIME())"
+    hora_ar="CONVERT(varchar(16), DATEADD(hour, -3, %s), 120)"
+    nuevos=$(consulta "SELECT $(printf "$hora_ar" ConfirmadoUtc), NombreComercio, Slug, Email FROM RegistrosPendientes
+        WHERE ConfirmadoUtc >= $desde ORDER BY ConfirmadoUtc")
+    esperando=$(consulta "SELECT $(printf "$hora_ar" FechaCreacionUtc), NombreComercio, Slug, Email FROM RegistrosPendientes
+        WHERE ConfirmadoUtc IS NULL AND FechaCreacionUtc >= $desde AND VenceUtc > SYSUTCDATETIME() ORDER BY FechaCreacionUtc")
+    # Vencidas sin confirmar (no cuenta las anuladas por una solicitud nueva del mismo email: esas vencen antes de 48 h)
+    vencidas=$(consulta "SELECT $(printf "$hora_ar" FechaCreacionUtc), NombreComercio, Slug, Email FROM RegistrosPendientes
+        WHERE ConfirmadoUtc IS NULL AND VenceUtc >= $desde AND VenceUtc <= SYSUTCDATETIME()
+          AND DATEDIFF(hour, FechaCreacionUtc, VenceUtc) >= 47 ORDER BY FechaCreacionUtc")
+    # Rebotes en Brevo (la cuenta es compartida con otros productos: solo los asuntos "[PosVentas] ...")
+    rebotes=""
+    if [ -n "$API_KEY" ]; then
+        rebotes=$(for evento in hardBounces softBounces blocked invalid spam error; do
+            curl -s -m 20 -H "api-key: $API_KEY" -H 'accept: application/json' \
+                "https://api.brevo.com/v3/smtp/statistics/events?days=1&limit=100&event=$evento"; echo
+        done | python3 -c '
+import sys, json
+for linea in sys.stdin:
+    if not linea.strip(): continue
+    try: eventos = json.loads(linea).get("events", [])
+    except ValueError: print("No se pudo consultar Brevo"); continue
+    for e in eventos:
+        if (e.get("subject") or "").startswith("[PosVentas]"):
+            fecha = (e.get("date") or "")[:16].replace("T", " ")
+            print(" · ".join([fecha, e.get("event") or "", e.get("email") or "", e["subject"], e.get("reason") or ""]))
+' | sort -u)
+    fi
+    seccion() { [ -n "$2" ] && printf '%s:\n%s' "$1" "$2" || printf '%s: ninguno' "$1"; }
+    cuerpo="$(seccion "Comercios nuevos (confirmaron el registro)" "$nuevos")
+
+$(seccion "Esperando confirmación (el enlace sigue vigente)" "$esperando")
+
+$(seccion "Vencieron sin confirmar" "$vencidas")
+
+$(seccion "Correos de PosVentas rebotados o bloqueados" "$rebotes")
+"
+    echo "$cuerpo"
+    if [ -z "$nuevos$esperando$vencidas$rebotes" ]; then echo "Sin novedades: no se manda correo."; exit 0; fi
+    echo "Parte: HTTP $(enviar "[PosVentas] Registros de las últimas 24 horas" "$cuerpo
+Horas de Argentina. $(hostname) - $(date -u '+%d/%m/%Y %H:%M') UTC")"
     exit 0
 fi
 

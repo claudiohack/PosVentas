@@ -1,0 +1,7 @@
+[Unit]
+Description=Parte diario del registro abierto de PosVentas (comercios nuevos, sin confirmar y correos rebotados)
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/posventas-monitor --registros
