@@ -61,13 +61,14 @@ Si se pierde el acceso SSH: **Web Console** del Droplet en el panel de DigitalOc
 | Backup de la base `PosVentasSaaS` (CHECKSUM + RESTORE VERIFYONLY + gzip) **y** de las claves de Data Protection | Diario 06:30 UTC (03:30 AR), 14 días | `/var/opt/mssql/backup` · `posventas-backup.timer` |
 | Monitoreo: servicios, `/health` local y público, disco, memoria, edad de los backups, vencimiento del certificado | Cada 5 minutos | `posventas-monitor.timer` |
 | Resumen semanal (mantiene activa la API key de Brevo, que caduca tras 90 días sin uso) | Lunes 12:00 UTC (09:00 AR) | `posventas-resumen.timer` |
+| Parte del registro abierto de las últimas 24 h: comercios nuevos, solicitudes esperando confirmación o vencidas, correos `[PosVentas]` rebotados en Brevo. **Solo manda correo si hay novedades** | Diario 11:00 UTC (08:00 AR) | `posventas-registros.timer` |
 
 - Las alertas llegan a **posventas@hstech.com.ar** (Cloudflare Email Routing → Gmail), desde `PosVentas <no-reply@hstech.com.ar>`, con respuesta a posventas@ y asunto `[PosVentas]`. Avisa al fallar **dos chequeos seguidos** y al recuperarse, sin repetir.
 - Dos API keys de Brevo (solo "Emails transaccionales"), en `/etc/posventas/posventas.env`:
   - `Monitor__BrevoApiKey` (`posventas-monitor`): alertas y resumen semanal. **Vence el 01/12/2027: renovarla antes.**
   - `Email__BrevoApiKey` (`posventas-app`): mails de la app (confirmación del registro abierto y bienvenida). Sin ella, el registro abierto queda cerrado.
 - Registro abierto: `Registro__Abierto=true` en el mismo archivo para abrirlo (cerrado por defecto) y `systemctl restart posventas-api`.
-- Probar: `posventas-monitor` (un chequeo), `posventas-monitor --prueba` (correo de prueba), `posventas-monitor --resumen`.
+- Probar: `posventas-monitor` (un chequeo), `posventas-monitor --prueba` (correo de prueba), `posventas-monitor --resumen`, `posventas-monitor --registros`.
 - **Restaurar** (base + claves van juntas; sin las claves, los certificados de ARCA no se descifran):
   1. `systemctl stop posventas-api`
   2. `gunzip -c PosVentasSaaS_<fecha>.bak.gz > /var/opt/mssql/backup/restaurar.bak && chown mssql: …` y `RESTORE DATABASE [PosVentasSaaS] FROM DISK = N'…' WITH REPLACE` (con `sa`)

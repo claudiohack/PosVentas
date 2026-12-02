@@ -1,0 +1,9 @@
+[Unit]
+Description=Parte diario del registro abierto de PosVentas (11:00 UTC = 08:00 Argentina)
+
+[Timer]
+OnCalendar=*-*-* 11:00:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target
