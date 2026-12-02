@@ -18,6 +18,30 @@ API_KEY="$(grep '^Monitor__BrevoApiKey=' /etc/posventas/posventas.env 2>/dev/nul
 ESTADO_DIR=/var/lib/posventas-monitor
 install -d -m 700 "$ESTADO_DIR"
 export DESTINO REMITENTE RESPONDER_A
+RESPALDO_DIR=/var/backups/hstech/posventas
+RECIBOS_DIR=/var/backups/hstech/recibos
+
+# Horas desde la última copia verificada por HS Tech Respaldo, según el recibo más reciente
+# (recibos/posventas-<equipo>.json). Vacío si no hay ningún recibo válido. El recibo lo escribe el usuario
+# respaldo: solo se lee la fecha, como dato.
+horas_recibo() {
+    python3 - "$RECIBOS_DIR" <<'PY'
+import datetime, glob, json, os, sys
+fechas = []
+for ruta in glob.glob(os.path.join(sys.argv[1], "posventas-*.json")):
+    try:
+        with open(ruta, encoding="utf-8") as f:
+            r = json.load(f)
+        if r.get("contrato") == 1 and r.get("producto") == "posventas":
+            fecha = datetime.datetime.fromisoformat(r["ultimaCopiaVerificadaUtc"].replace("Z", "+00:00"))
+            if fecha.tzinfo is not None:   # el contrato exige UTC con "Z"
+                fechas.append(fecha)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        pass
+if fechas:
+    print(int((datetime.datetime.now(datetime.timezone.utc) - max(fechas)).total_seconds() // 3600))
+PY
+}
 
 enviar() {   # $1 asunto, $2 cuerpo (texto plano). Devuelve el código HTTP de Brevo (201 = enviado).
     if [ -z "$API_KEY" ]; then echo "sin-api-key"; return 0; fi
@@ -43,6 +67,7 @@ if [ "${1:-}" = "--resumen" ]; then
     echo "Resumen: HTTP $(enviar "[PosVentas] $estado - resumen semanal" "Estado: $chequeo
 
 Último backup: $(basename "${ultimo:-ninguno}") ($(du -h "$ultimo" 2>/dev/null | cut -f1)). Backups guardados: $(ls /var/opt/mssql/backup/PosVentasSaaS_*.bak.gz 2>/dev/null | wc -l)
+Copia fuera del servidor (HS Tech Respaldo): $(h=$(horas_recibo); [ -n "$h" ] && echo "última verificada hace $h horas" || echo "sin recibo todavía")
 Disco: $(df --output=pcent / | tail -1 | tr -d ' ') usado. Memoria disponible: $(awk '/MemAvailable/ {print int($2/1024)}' /proc/meminfo) MB. Swap usada: $(free -m | awk '/Swap/ {print $3}') MB.
 Certificado https vence: $vence
 Servidor encendido desde: $(uptime -s) UTC
@@ -136,6 +161,30 @@ for patron in 'PosVentasSaaS_*.bak.gz' 'claves-dataprotection_*.tar.gz'; do
         [ "$horas" -lt "$BACKUP_MAX_HORAS" ] || problemas+=("El último backup ($patron) tiene $horas horas (límite $BACKUP_MAX_HORAS)")
     fi
 done
+
+# Copia cifrada para HS Tech Respaldo (la genera posventas-backup) y su manifest.json
+if [ -d "$RESPALDO_DIR" ]; then
+    for tipo in db claves; do
+        ultimo=$(ls -1t "$RESPALDO_DIR"/posventas_${tipo}_*.age 2>/dev/null | head -1)
+        if [ -z "$ultimo" ]; then
+            problemas+=("No hay copia cifrada ($tipo) para HS Tech Respaldo")
+        else
+            horas=$(( ( $(date +%s) - $(stat -c %Y "$ultimo") ) / 3600 ))
+            [ "$horas" -lt "$BACKUP_MAX_HORAS" ] || problemas+=("La última copia cifrada ($tipo) tiene $horas horas (límite $BACKUP_MAX_HORAS)")
+        fi
+    done
+    [ -f "$RESPALDO_DIR/manifest.json" ] || problemas+=("Falta manifest.json en $RESPALDO_DIR")
+fi
+
+# Recibo de HS Tech Respaldo: la última copia verificada fuera del servidor (se activa con RECIBO_MAX_HORAS)
+if [ -n "${RECIBO_MAX_HORAS:-}" ]; then
+    horas=$(horas_recibo)
+    if [ -z "$horas" ]; then
+        problemas+=("No hay recibo de HS Tech Respaldo: nunca se copió el backup fuera del servidor")
+    elif [ "$horas" -ge "$RECIBO_MAX_HORAS" ]; then
+        problemas+=("La última copia fuera del servidor (HS Tech Respaldo) tiene $horas horas (límite $RECIBO_MAX_HORAS)")
+    fi
+fi
 
 vence=$(openssl x509 -enddate -noout -in "/etc/letsencrypt/live/$HOST_PUBLICO/fullchain.pem" 2>/dev/null | cut -d= -f2)
 if [ -n "$vence" ]; then

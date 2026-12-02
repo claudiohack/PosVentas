@@ -74,4 +74,9 @@ Si se pierde el acceso SSH: **Web Console** del Droplet en el panel de DigitalOc
   2. `gunzip -c PosVentasSaaS_<fecha>.bak.gz > /var/opt/mssql/backup/restaurar.bak && chown mssql: …` y `RESTORE DATABASE [PosVentasSaaS] FROM DISK = N'…' WITH REPLACE` (con `sa`)
   3. `tar -xzf claves-dataprotection_<fecha>.tar.gz -C /var/lib/posventas && chown -R posventas: /var/lib/posventas/keys`
   4. `systemctl start posventas-api`
-- Los backups quedan en el mismo servidor; la copia externa son los Backups semanales de DigitalOcean (pendiente: copia diaria fuera del servidor).
+- **Copia diaria fuera del servidor (HS Tech Respaldo, contrato v1** en `HsTechRespaldo/docs/contrato-respaldo-v1.md`):
+  - `posventas-backup` deja además, en `/var/backups/hstech/posventas/`, `posventas_db_<sello>.bak.gz.age` y `posventas_claves_<sello>.tar.gz.age`, cifrados con `age` para la clave pública **poscuántica** de HS Tech Respaldo (`/etc/posventas/age-respaldo.txt`), y reescribe `manifest.json`. Retención: 14 días. **El servidor no tiene la clave privada**: se descifran solo en la PC de HS Tech Respaldo.
+  - La PC los descarga por SFTP (puerto 2222) con el usuario `respaldo`, que solo tiene SFTP, encerrado en `/var/backups/hstech`, y solo puede escribir en `recibos/`. Se instala una vez con `instalar-respaldo.sh "<clave ssh-ed25519>"`.
+  - `age` ≥ 1.3 (la clave es `age1pq1…`; el de apt de Ubuntu 24.04 no sirve): binario oficial v1.4.0 en `/usr/local/bin/age`, verificado con `sigsum-verify` según `SIGSUM.md` del repo de age.
+  - El monitoreo avisa si la copia cifrada tiene más de `BACKUP_MAX_HORAS`, si falta `manifest.json` y, con `RECIBO_MAX_HORAS=48` en `monitor.conf`, si no hay recibo (`recibos/posventas-<equipo>.json`) o si la última copia verificada tiene más de 2 días.
+  - Además siguen los Backups semanales de DigitalOcean.
