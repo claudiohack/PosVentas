@@ -62,7 +62,8 @@ public sealed record MiSuscripcionDto(
     List<PagoSuscripcionDto> Pagos,
     List<ModuloPlanDto> Modulos,
     bool MercadoPagoHabilitado,
-    EstadoDebitoAutomatico? DebitoAutomatico);
+    EstadoDebitoAutomatico? DebitoAutomatico,
+    string? AvisoPagoNoDisponible = null);
 
 public sealed record InicioPagoDto(string UrlPago);
 

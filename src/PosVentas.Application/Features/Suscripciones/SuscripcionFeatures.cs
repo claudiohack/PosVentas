@@ -44,7 +44,8 @@ public sealed record MiSuscripcionDto(
     IReadOnlyList<PagoSuscripcionDto> Pagos,
     IReadOnlyList<ModuloPlanDto> Modulos,
     bool MercadoPagoHabilitado,
-    EstadoDebitoAutomatico? DebitoAutomatico);
+    EstadoDebitoAutomatico? DebitoAutomatico,
+    string? AvisoPagoNoDisponible = null);
 
 /// <summary>Fila de la administración de comercios de HS Tech.</summary>
 public sealed record ComercioSuscripcionDto(
@@ -106,7 +107,8 @@ internal static class SuscripcionMapper
 public sealed record ObtenerMiSuscripcionQuery : IRequest<MiSuscripcionDto>;
 
 public sealed class ObtenerMiSuscripcionQueryHandler(
-    IApplicationDbContext db, ICurrentTenantService tenant, SuscripcionActual actual, IMercadoPagoService mercadoPago)
+    IApplicationDbContext db, ICurrentTenantService tenant, SuscripcionActual actual, IMercadoPagoService mercadoPago,
+    Microsoft.Extensions.Options.IOptions<MercadoPagoOptions> opcionesMercadoPago)
     : IRequestHandler<ObtenerMiSuscripcionQuery, MiSuscripcionDto>
 {
     public async Task<MiSuscripcionDto> Handle(ObtenerMiSuscripcionQuery request, CancellationToken ct)
@@ -128,7 +130,9 @@ public sealed class ObtenerMiSuscripcionQueryHandler(
             await SuscripcionMapper.PagosAsync(db, comercioId, ct),
             CatalogoModulos.Todos,
             mercadoPago.Habilitado,
-            suscripcion.DebitoAutomatico);
+            suscripcion.DebitoAutomatico,
+            mercadoPago.Habilitado || string.IsNullOrWhiteSpace(opcionesMercadoPago.Value.AvisoNoDisponible)
+                ? null : opcionesMercadoPago.Value.AvisoNoDisponible.Trim());
     }
 }
 
