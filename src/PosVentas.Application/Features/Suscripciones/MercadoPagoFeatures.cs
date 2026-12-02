@@ -32,6 +32,12 @@ public sealed class MercadoPagoOptions
     public int TimeoutSegundos { get; set; } = 20;
 
     /// <summary>
+    /// Texto que ve el Administrador del comercio en "Mi suscripción" mientras el pago con Mercado Pago no está
+    /// operativo (p. ej. "El pago online estará disponible desde enero de 2027"). Vacío = el texto genérico.
+    /// </summary>
+    public string? AvisoNoDisponible { get; set; }
+
+    /// <summary>
     /// Mercado Pago solo acepta una URL de retorno https pública. En un equipo local (localhost, IP privada) no es
     /// así, y tampoco le podrían llegar los webhooks: el pago con Mercado Pago queda deshabilitado en ese entorno.
     /// </summary>

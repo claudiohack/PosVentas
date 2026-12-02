@@ -101,7 +101,9 @@ else
         {
             <p class="ayuda">
                 @(Sesion.EsAdministrador
-                    ? "El pago con Mercado Pago no está disponible por ahora. Para cambiar de plan o abonar tu suscripción, contactá a HS Tech."
+                    ? (datos.AvisoPagoNoDisponible is { } aviso
+                        ? $"{aviso} Mientras tanto, para cambiar de plan o extender tu prueba, escribinos a posventas@hstech.com.ar."
+                        : "El pago con Mercado Pago no está disponible por ahora. Para cambiar de plan o abonar tu suscripción, contactá a HS Tech.")
                     : "Para cambiar de plan o abonar la suscripción, hablá con el Administrador de tu comercio.")
             </p>
         }

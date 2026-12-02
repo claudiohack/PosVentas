@@ -19,7 +19,7 @@ public sealed class MercadoPagoServiceFalso : IMercadoPagoService
     private long _ultimoCobro = 9_000_000_000;
     private long _ultimaPreaprobacion;
 
-    public bool Habilitado => true;
+    public bool Habilitado { get; set; } = true;
 
     /// <summary>Ids de débitos que la app pidió cancelar, en orden.</summary>
     public ConcurrentQueue<string> Canceladas { get; } = new();

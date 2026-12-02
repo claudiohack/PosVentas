@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using PosVentas.Application.Features.Suscripciones;
 using PosVentas.Domain.Enums;
@@ -190,6 +191,29 @@ public sealed class MercadoPagoTests(PosVentasApiFactory factory)
     private const string EstadosPreaprobacionCancelada = Application.Common.Interfaces.EstadosPreaprobacion.Cancelada;
 
     // ---------- Helpers ----------
+
+    [Fact]
+    public async Task Sin_Mercado_Pago_operativo_el_comercio_ve_el_aviso_configurado_y_no_puede_iniciar_el_pago()
+    {
+        var a = await factory.RegistrarComercioAsync();
+        var comercio = await PlanAsync(a, "COMERCIO");
+
+        await using var sinPago = factory.WithWebHostBuilder(b =>
+            b.UseSetting("MercadoPago:AvisoNoDisponible", "El pago online estará disponible desde enero de 2027."));
+        sinPago.Services.GetRequiredService<MercadoPagoServiceFalso>().Habilitado = false;
+        using var http = sinPago.CreateClient();
+        http.DefaultRequestHeaders.Authorization = a.Http.DefaultRequestHeaders.Authorization;
+
+        var mia = (await http.GetFromJsonAsync<MiSuscripcionDto>("/api/suscripcion", ApiTestHelpers.Json))!;
+        Assert.False(mia.MercadoPagoHabilitado);
+        Assert.Equal("El pago online estará disponible desde enero de 2027.", mia.AvisoPagoNoDisponible);
+
+        var inicio = await http.PostAsJsonAsync("/api/suscripcion/mercadopago", new { planId = comercio.Id, emailPagador = "x@testuser.com" });
+        Assert.False(inicio.IsSuccessStatusCode);
+
+        // Con Mercado Pago operativo el aviso no se manda
+        Assert.Null((await MiSuscripcionAsync(a)).AvisoPagoNoDisponible);
+    }
 
     private static async Task<MiSuscripcionDto> MiSuscripcionAsync(ComercioDePrueba comercio) =>
         (await comercio.Http.GetFromJsonAsync<MiSuscripcionDto>("/api/suscripcion", ApiTestHelpers.Json))!;
