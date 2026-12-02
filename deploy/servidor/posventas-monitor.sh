@@ -5,12 +5,15 @@
 # seguidos y cuando se recupera; sin avisos repetidos mientras dura el problema.
 # Uso manual: posventas-monitor            -> un chequeo
 #             posventas-monitor --prueba   -> envía un correo de prueba
-# Configuración (sin secretos): /etc/posventas/monitor.conf. La API key de Brevo se lee del archivo de
-# secretos de la app (/etc/posventas/posventas.env, root 600). Sin API key, chequea igual pero no manda correos.
+# Configuración (sin secretos): /etc/posventas/monitor.conf. La API key de Brevo del monitoreo
+# (Monitor__BrevoApiKey, distinta de la de la app) se lee de /etc/posventas/posventas.env (root 600).
+# Sin API key, chequea igual pero no manda correos.
 set -u
 
 source /etc/posventas/monitor.conf   # DESTINO, REMITENTE, RESPONDER_A, HOST_PUBLICO, DISCO_MAX_PCT, MEMORIA_MIN_MB, BACKUP_MAX_HORAS, CERT_MIN_DIAS
-API_KEY="$(grep '^Email__BrevoApiKey=' /etc/posventas/posventas.env 2>/dev/null | cut -d= -f2-)"
+API_KEY="$(grep '^Monitor__BrevoApiKey=' /etc/posventas/posventas.env 2>/dev/null | cut -d= -f2-)"
+# Compatibilidad: instalaciones anteriores tenían una sola clave, con el nombre de la app
+[ -n "$API_KEY" ] || API_KEY="$(grep '^Email__BrevoApiKey=' /etc/posventas/posventas.env 2>/dev/null | cut -d= -f2-)"
 ESTADO_DIR=/var/lib/posventas-monitor
 install -d -m 700 "$ESTADO_DIR"
 export DESTINO REMITENTE RESPONDER_A
