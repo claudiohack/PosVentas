@@ -63,7 +63,10 @@ Si se pierde el acceso SSH: **Web Console** del Droplet en el panel de DigitalOc
 | Resumen semanal (mantiene activa la API key de Brevo, que caduca tras 90 días sin uso) | Lunes 12:00 UTC (09:00 AR) | `posventas-resumen.timer` |
 
 - Las alertas llegan a **posventas@hstech.com.ar** (Cloudflare Email Routing → Gmail), desde `PosVentas <no-reply@hstech.com.ar>`, con respuesta a posventas@ y asunto `[PosVentas]`. Avisa al fallar **dos chequeos seguidos** y al recuperarse, sin repetir.
-- La API key de Brevo (`posventas-monitor`, solo "Emails transaccionales") está en `/etc/posventas/posventas.env` como `Email__BrevoApiKey`. **Vence el 01/12/2027: renovarla antes.**
+- Dos API keys de Brevo (solo "Emails transaccionales"), en `/etc/posventas/posventas.env`:
+  - `Monitor__BrevoApiKey` (`posventas-monitor`): alertas y resumen semanal. **Vence el 01/12/2027: renovarla antes.**
+  - `Email__BrevoApiKey` (`posventas-app`): mails de la app (confirmación del registro abierto y bienvenida). Sin ella, el registro abierto queda cerrado.
+- Registro abierto: `Registro__Abierto=true` en el mismo archivo para abrirlo (cerrado por defecto) y `systemctl restart posventas-api`.
 - Probar: `posventas-monitor` (un chequeo), `posventas-monitor --prueba` (correo de prueba), `posventas-monitor --resumen`.
 - **Restaurar** (base + claves van juntas; sin las claves, los certificados de ARCA no se descifran):
   1. `systemctl stop posventas-api`
