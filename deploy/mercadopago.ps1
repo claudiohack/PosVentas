@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Carga, enciende o apaga el cobro con Mercado Pago en el servidor, sin mostrar las credenciales.
 
