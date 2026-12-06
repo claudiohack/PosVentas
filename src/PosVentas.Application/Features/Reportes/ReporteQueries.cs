@@ -272,6 +272,98 @@ public sealed class GetRentabilidadPorCategoriaQueryHandler(IApplicationDbContex
     }
 }
 
+// ---------- Ventas y cobros por usuario ----------
+
+public sealed record GetReporteVentasPorUsuarioQuery(DateOnly? Desde, DateOnly? Hasta)
+    : IRequest<ReporteVentasPorUsuarioDto>, IConsultaPorPeriodo;
+
+public sealed class GetReporteVentasPorUsuarioQueryValidator : AbstractValidator<GetReporteVentasPorUsuarioQuery>
+{
+    public GetReporteVentasPorUsuarioQueryValidator() => Include(new PeriodoValidator());
+}
+
+public sealed class GetReporteVentasPorUsuarioQueryHandler(IApplicationDbContext db)
+    : IRequestHandler<GetReporteVentasPorUsuarioQuery, ReporteVentasPorUsuarioDto>
+{
+    public async Task<ReporteVentasPorUsuarioDto> Handle(GetReporteVentasPorUsuarioQuery request, CancellationToken ct)
+    {
+        var periodo = Periodo.De(request);
+        var ventas = db.VentasDel(periodo).AsNoTracking();
+
+        var porVenta = await ventas
+            .GroupBy(v => v.UsuarioId)
+            .Select(g => new { UsuarioId = g.Key, Cantidad = g.Count(), Total = g.Sum(v => v.TotalGeneral), Vuelto = g.Sum(v => v.Vuelto) })
+            .ToListAsync(ct);
+
+        var pagos = await (
+                from p in db.VentaPagos
+                join v in ventas on p.VentaId equals v.Id
+                group p by new { v.UsuarioId, p.Medio } into g
+                select new { g.Key.UsuarioId, g.Key.Medio, Total = g.Sum(x => x.Monto), Operaciones = g.Count() })
+            .ToListAsync(ct);
+
+        var cobranzas = await db.RecibosCobranza.AsNoTracking()
+            .Where(r => r.FechaUtc >= periodo.InicioUtc && r.FechaUtc < periodo.FinUtc)
+            .GroupBy(r => r.UsuarioId)
+            .Select(g => new { UsuarioId = g.Key, Cantidad = g.Count(), Total = g.Sum(r => r.Monto) })
+            .ToListAsync(ct);
+
+        var anulaciones = await db.AnulacionesVenta.AsNoTracking()
+            .Where(a => a.FechaAnulacionUtc >= periodo.InicioUtc && a.FechaAnulacionUtc < periodo.FinUtc)
+            .GroupBy(a => a.UsuarioId)
+            .Select(g => new { UsuarioId = g.Key, Cantidad = g.Count(), Devuelto = g.Sum(a => a.MontoDevueltoEnCaja) })
+            .ToListAsync(ct);
+
+        var cajas = await db.CajaSesiones.AsNoTracking()
+            .Where(s => !s.EnCurso && s.FechaCierreUtc >= periodo.InicioUtc && s.FechaCierreUtc < periodo.FinUtc)
+            .GroupBy(s => s.UsuarioAperturaId)
+            .Select(g => new
+            {
+                UsuarioId = g.Key,
+                Cantidad = g.Count(),
+                Sobrantes = g.Sum(s => s.DiferenciaArqueo > 0 ? s.DiferenciaArqueo!.Value : 0m),
+                Faltantes = g.Sum(s => s.DiferenciaArqueo < 0 ? s.DiferenciaArqueo!.Value : 0m)
+            })
+            .ToListAsync(ct);
+
+        var ids = porVenta.Select(x => x.UsuarioId)
+            .Concat(cobranzas.Select(x => x.UsuarioId))
+            .Concat(anulaciones.Select(x => x.UsuarioId))
+            .Concat(cajas.Select(x => x.UsuarioId))
+            .Distinct().ToList();
+        var nombres = await db.Usuarios.AsNoTracking().Where(u => ids.Contains(u.Id))
+            .ToDictionaryAsync(u => u.Id, u => u.NombreCompleto, ct);
+
+        var filas = ids.Select(id =>
+            {
+                var v = porVenta.SingleOrDefault(x => x.UsuarioId == id);
+                var total = v?.Total ?? 0m;
+                var porMedio = Enum.GetValues<MedioPago>().Select(medio =>
+                    {
+                        var fila = pagos.SingleOrDefault(x => x.UsuarioId == id && x.Medio == medio);
+                        // Lo cobrado en efectivo incluye el excedente devuelto como vuelto: se informa neto.
+                        var importe = (fila?.Total ?? 0m) - (medio == MedioPago.Efectivo ? v?.Vuelto ?? 0m : 0m);
+                        return new IngresoPorMedioDto(medio, Consultas.Pesos(importe), fila?.Operaciones ?? 0, Consultas.Porcentaje(importe, total));
+                    })
+                    .Where(m => m.Operaciones > 0)
+                    .ToList();
+                var c = cobranzas.SingleOrDefault(x => x.UsuarioId == id);
+                var a = anulaciones.SingleOrDefault(x => x.UsuarioId == id);
+                var s = cajas.SingleOrDefault(x => x.UsuarioId == id);
+                return new VentasPorUsuarioDto(
+                    id, nombres.GetValueOrDefault(id, "—"),
+                    v?.Cantidad ?? 0, Consultas.Pesos(total), porMedio,
+                    c?.Cantidad ?? 0, Consultas.Pesos(c?.Total ?? 0m),
+                    a?.Cantidad ?? 0, Consultas.Pesos(a?.Devuelto ?? 0m),
+                    s?.Cantidad ?? 0, Consultas.Pesos(s?.Sobrantes ?? 0m), Consultas.Pesos(-(s?.Faltantes ?? 0m)));
+            })
+            .OrderByDescending(f => f.TotalVendido).ThenBy(f => f.Usuario)
+            .ToList();
+
+        return new ReporteVentasPorUsuarioDto(periodo.ToDto(), filas);
+    }
+}
+
 // ---------- Auditoría de cierres de caja ----------
 
 public sealed record GetReporteCierresCajaQuery(DateOnly? Desde, DateOnly? Hasta, Guid? CajaId = null)

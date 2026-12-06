@@ -136,6 +136,49 @@ public sealed class ReportesTests(PosVentasApiFactory factory)
         Assert.Equal(2, porCaja.CantidadTurnos);
     }
 
+    [Fact]
+    public async Task Reporte_por_usuario_separa_ventas_medios_y_arqueos_de_cada_uno()
+    {
+        var a = await factory.RegistrarComercioAsync();
+        var e = await CargarEscenarioAsync(a); // el administrador vende las 3 ventas
+        Assert.Equal(HttpStatusCode.OK, (await Cerrar(a, e.Sesion, 4600m)).StatusCode); // faltante 30
+
+        // El cajero abre su caja con 0, vende 1 × P2 (400) pagando 500 en efectivo (vuelto 100) y rinde exacto
+        using var cajero = await LoginConRolAsync(a, "cajero1", "Cajero");
+        var apertura = await cajero.PostAsJsonAsync("/api/cajas/apertura", new { montoApertura = 0m }, ApiTestHelpers.Json);
+        Assert.Equal(HttpStatusCode.Created, apertura.StatusCode);
+        var cajaCajero = (await apertura.Content.ReadFromJsonAsync<SesionCajaDto>(ApiTestHelpers.Json))!;
+        var venta = await cajero.PostAsJsonAsync("/api/ventas", new
+        {
+            cajaSesionId = cajaCajero.Id, clienteId = (Guid?)null, tipoComprobante = "Ticket",
+            items = new[] { new { productoId = e.P2, cantidad = 1m } },
+            pagos = new[] { new { medio = "Efectivo", monto = 500m } }
+        }, ApiTestHelpers.Json);
+        Assert.True(venta.StatusCode == HttpStatusCode.Created, await venta.Content.ReadAsStringAsync());
+        var cierre = await cajero.PostAsJsonAsync($"/api/cajas/sesiones/{cajaCajero.Id}/cierre", new { montoCierreReal = 400m, observaciones = (string?)null });
+        Assert.Equal(HttpStatusCode.OK, cierre.StatusCode);
+
+        var reporte = (await a.Http.GetFromJsonAsync<ReporteVentasPorUsuarioDto>("/api/reportes/usuarios", ApiTestHelpers.Json))!;
+
+        Assert.Equal(["Admin de prueba", "cajero1"], reporte.Usuarios.Select(u => u.Usuario)); // ordenados por lo vendido
+        var admin = reporte.Usuarios[0];
+        Assert.Equal((3, 8645m, 1, 0m, 30m), (admin.CantidadVentas, admin.TotalVendido, admin.CajasCerradas, admin.Sobrantes, admin.Faltantes));
+        var mediosAdmin = admin.VentasPorMedio.ToDictionary(m => m.Medio, m => m.Total);
+        Assert.Equal(3630m, mediosAdmin[MedioPago.Efectivo]); // 4000 − 370 de vuelto
+        Assert.Equal(3015m, mediosAdmin[MedioPago.Tarjeta]);
+        Assert.Equal(1000m, mediosAdmin[MedioPago.QR]);
+        Assert.Equal(1000m, mediosAdmin[MedioPago.Transferencia]);
+
+        var delCajero = reporte.Usuarios[1];
+        Assert.Equal((1, 400m, 1, 0m, 0m), (delCajero.CantidadVentas, delCajero.TotalVendido, delCajero.CajasCerradas, delCajero.Sobrantes, delCajero.Faltantes));
+        var medioCajero = Assert.Single(delCajero.VentasPorMedio);
+        Assert.Equal((MedioPago.Efectivo, 400m), (medioCajero.Medio, medioCajero.Total)); // 500 − 100 de vuelto
+
+        // Otro comercio no ve a estos usuarios
+        var b = await factory.RegistrarComercioAsync();
+        Assert.Empty((await b.Http.GetFromJsonAsync<ReporteVentasPorUsuarioDto>("/api/reportes/usuarios", ApiTestHelpers.Json))!.Usuarios);
+    }
+
     // b) Aislamiento multi-tenant
     [Fact]
     public async Task Comercio_B_no_ve_metricas_ni_reportes_del_comercio_A()
@@ -144,7 +187,7 @@ public sealed class ReportesTests(PosVentasApiFactory factory)
         var b = await factory.RegistrarComercioAsync();
         var e = await CargarEscenarioAsync(a);
         await Cerrar(a, e.Sesion, 4600m);
-        var cajaA = (await a.Http.GetFromJsonAsync<List<CajaDto>>("/api/cajas", ApiTestHelpers.Json))!.Single().Id;
+        var cajaA = (await a.ResumenCajaAsync(e.Sesion)).CajaId;
 
         var dashboardB = (await b.Http.GetFromJsonAsync<DashboardResumenDto>("/api/reportes/dashboard", ApiTestHelpers.Json))!;
         Assert.Equal((0, 0m, 0m, 0m), (dashboardB.CantidadVentas, dashboardB.TotalVendido, dashboardB.MargenBruto, dashboardB.CostoEstimado));
@@ -169,7 +212,7 @@ public sealed class ReportesTests(PosVentasApiFactory factory)
         using var cajero = await LoginConRolAsync(a, "cajero1", "Cajero");
         using var supervisor = await LoginConRolAsync(a, "super1", "Supervisor");
 
-        foreach (var ruta in new[] { "dashboard", "top-productos", "categorias", "cajas" })
+        foreach (var ruta in new[] { "dashboard", "top-productos", "categorias", "cajas", "usuarios" })
         {
             Assert.Equal(HttpStatusCode.Forbidden, (await cajero.GetAsync($"/api/reportes/{ruta}")).StatusCode);
             Assert.Equal(HttpStatusCode.OK, (await supervisor.GetAsync($"/api/reportes/{ruta}")).StatusCode);

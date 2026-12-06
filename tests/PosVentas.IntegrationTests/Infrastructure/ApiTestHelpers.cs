@@ -165,8 +165,7 @@ public static class ApiTestHelpers
 
     public static async Task<SesionCajaDto> AbrirCajaAsync(this ComercioDePrueba comercio, decimal monto)
     {
-        var caja = Assert.Single((await comercio.Http.GetFromJsonAsync<List<CajaDto>>("/api/cajas", Json))!);
-        var respuesta = await comercio.Http.PostAsJsonAsync($"/api/cajas/{caja.Id}/apertura", new { montoApertura = monto }, Json);
+        var respuesta = await comercio.Http.PostAsJsonAsync("/api/cajas/apertura", new { montoApertura = monto }, Json);
         Assert.Equal(HttpStatusCode.Created, respuesta.StatusCode);
         return (await respuesta.Content.ReadFromJsonAsync<SesionCajaDto>(Json))!;
     }

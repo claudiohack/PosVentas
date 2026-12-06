@@ -5,47 +5,67 @@ using PosVentas.Application.Common.Auditoria;
 using PosVentas.Application.Common.Exceptions;
 using PosVentas.Application.Common.Interfaces;
 using PosVentas.Application.Common.Security;
+using PosVentas.Domain.Common;
 using PosVentas.Domain.Entities;
 using PosVentas.Domain.Seguridad;
 using PosVentas.Domain.Enums;
 
 namespace PosVentas.Application.Features.Cajas;
 
-// ---------- Listado de cajas con su turno abierto ----------
+// ---------- Mi caja: la caja abierta del usuario actual ----------
 
-public sealed record ObtenerCajasQuery : IRequest<IReadOnlyList<CajaDto>>;
+/// <summary>La caja abierta del usuario que consulta (null si no tiene una abierta).</summary>
+public sealed record ObtenerMiCajaQuery : IRequest<MiCajaDto>;
 
-public sealed class ObtenerCajasQueryHandler(IApplicationDbContext db) : IRequestHandler<ObtenerCajasQuery, IReadOnlyList<CajaDto>>
+public sealed class ObtenerMiCajaQueryHandler(IApplicationDbContext db, ICurrentUserService usuarioActual)
+    : IRequestHandler<ObtenerMiCajaQuery, MiCajaDto>
 {
-    public async Task<IReadOnlyList<CajaDto>> Handle(ObtenerCajasQuery request, CancellationToken cancellationToken)
+    public async Task<MiCajaDto> Handle(ObtenerMiCajaQuery request, CancellationToken cancellationToken)
     {
-        var cajas = await db.Cajas.AsNoTracking()
-            .Where(c => c.EstaActivo)
-            .OrderBy(c => c.Nombre)
+        var usuarioId = await UsuarioOperador.ObtenerActivoAsync(db, usuarioActual, cancellationToken);
+        var sesion = await db.CajaSesiones.AsNoTracking().Include(s => s.Caja)
+            .SingleOrDefaultAsync(s => s.EnCurso && s.UsuarioAperturaId == usuarioId, cancellationToken);
+        return new MiCajaDto(sesion is null ? null : CajaMapper.ToDto(sesion, sesion.Caja!.Nombre));
+    }
+}
+
+// ---------- Cajas abiertas de todos los usuarios (Administrador / quien puede cerrar cajas ajenas) ----------
+
+[RequierePermiso(Permisos.CajaCerrar)]
+public sealed record ObtenerCajasAbiertasQuery : IRequest<IReadOnlyList<CajaAbiertaDto>>;
+
+public sealed class ObtenerCajasAbiertasQueryHandler(IApplicationDbContext db)
+    : IRequestHandler<ObtenerCajasAbiertasQuery, IReadOnlyList<CajaAbiertaDto>>
+{
+    public async Task<IReadOnlyList<CajaAbiertaDto>> Handle(ObtenerCajasAbiertasQuery request, CancellationToken cancellationToken)
+    {
+        var abiertas = await db.CajaSesiones.AsNoTracking().Include(s => s.Caja)
+            .Where(s => s.EnCurso)
+            .OrderBy(s => s.FechaAperturaUtc)
             .ToListAsync(cancellationToken);
 
-        var sesionesAbiertas = await db.CajaSesiones.AsNoTracking()
-            .Where(s => s.EnCurso)
-            .ToDictionaryAsync(s => s.CajaId, cancellationToken);
+        var ids = abiertas.Select(s => s.UsuarioAperturaId).Distinct().ToList();
+        var usuarios = await db.Usuarios.AsNoTracking().Where(u => ids.Contains(u.Id))
+            .ToDictionaryAsync(u => u.Id, u => u.NombreCompleto, cancellationToken);
 
-        return cajas.Select(c => new CajaDto(
-                c.Id,
-                c.Nombre,
-                c.EstaAbierta,
-                sesionesAbiertas.TryGetValue(c.Id, out var s) ? CajaMapper.ToDto(s, c.Nombre) : null))
+        return abiertas.Select(s => new CajaAbiertaDto(
+                CajaMapper.ToDto(s, s.Caja!.Nombre),
+                usuarios.GetValueOrDefault(s.UsuarioAperturaId, "—"),
+                s.CantidadVentas,
+                s.TotalVendido))
             .ToList();
     }
 }
 
 // ---------- Apertura ----------
 
-public sealed record AbrirCajaCommand(Guid CajaId, decimal MontoApertura) : IRequest<SesionCajaDto>;
+/// <summary>El usuario actual abre su caja con el fondo inicial indicado.</summary>
+public sealed record AbrirCajaCommand(decimal MontoApertura) : IRequest<SesionCajaDto>;
 
 public sealed class AbrirCajaCommandValidator : AbstractValidator<AbrirCajaCommand>
 {
     public AbrirCajaCommandValidator()
     {
-        RuleFor(x => x.CajaId).NotEmpty();
         RuleFor(x => x.MontoApertura).GreaterThanOrEqualTo(0).LessThanOrEqualTo(1_000_000_000m).PrecisionScale(18, 2, true);
     }
 }
@@ -57,14 +77,17 @@ public sealed class AbrirCajaCommandHandler(IApplicationDbContext db, ICurrentUs
     {
         var usuarioId = await UsuarioOperador.ObtenerActivoAsync(db, usuarioActual, cancellationToken);
 
-        var caja = await db.Cajas.SingleOrDefaultAsync(c => c.Id == request.CajaId, cancellationToken)
-            ?? throw new NotFoundException(nameof(Caja), request.CajaId);
+        // Un índice único filtrado lo garantiza ante carreras; esto da un mensaje claro en el caso normal.
+        if (await db.CajaSesiones.AnyAsync(s => s.EnCurso && s.UsuarioAperturaId == usuarioId, cancellationToken))
+            throw new DomainException("Ya tenés tu caja abierta: seguí con ella o cerrala antes de abrir otra.");
 
-        // El dominio impide abrir dos veces (y un índice único filtrado lo garantiza ante carreras).
+        var caja = await db.Cajas.Where(c => c.EstaActivo).OrderBy(c => c.Nombre).FirstOrDefaultAsync(cancellationToken)
+            ?? throw new DomainException("El comercio no tiene una caja activa.");
+
         var sesion = CajaSesion.Abrir(caja, usuarioId, request.MontoApertura);
         db.CajaSesiones.Add(sesion);
         auditoria.Registrar(AccionesAuditoria.CajaAbierta, nameof(CajaSesion), sesion.Id,
-            $"Caja '{caja.Nombre}' abierta con {RegistradorAuditoria.Importe(sesion.MontoApertura)}.");
+            $"Caja abierta con {RegistradorAuditoria.Importe(sesion.MontoApertura)}.");
         await db.SaveChangesAsync(cancellationToken);
 
         return CajaMapper.ToDto(sesion, caja.Nombre);
@@ -73,9 +96,10 @@ public sealed class AbrirCajaCommandHandler(IApplicationDbContext db, ICurrentUs
 
 // ---------- Resumen / vista previa del arqueo ----------
 
+/// <summary>Resumen de una caja: la propia, o cualquiera para quien puede ver y cerrar cajas ajenas.</summary>
 public sealed record ObtenerResumenSesionQuery(Guid SesionId) : IRequest<ResumenSesionDto>;
 
-public sealed class ObtenerResumenSesionQueryHandler(IApplicationDbContext db)
+public sealed class ObtenerResumenSesionQueryHandler(IApplicationDbContext db, ICurrentUserService usuarioActual)
     : IRequestHandler<ObtenerResumenSesionQuery, ResumenSesionDto>
 {
     public async Task<ResumenSesionDto> Handle(ObtenerResumenSesionQuery request, CancellationToken cancellationToken)
@@ -84,6 +108,7 @@ public sealed class ObtenerResumenSesionQueryHandler(IApplicationDbContext db)
             .Include(s => s.Caja)
             .SingleOrDefaultAsync(s => s.Id == request.SesionId, cancellationToken)
             ?? throw new NotFoundException("Sesión de caja", request.SesionId);
+        AccesoCaja.ExigirPropiaOSupervisor(sesion, usuarioActual, "ver");
 
         return await ResumenSesionBuilder.ConstruirAsync(db, sesion, cancellationToken);
     }
@@ -91,7 +116,7 @@ public sealed class ObtenerResumenSesionQueryHandler(IApplicationDbContext db)
 
 // ---------- Cierre con arqueo ----------
 
-[RequierePermiso(Permisos.CajaCerrar)]
+/// <summary>Cierra una caja con arqueo: la propia, o cualquiera para quien puede ver y cerrar cajas ajenas.</summary>
 public sealed record CerrarCajaCommand(Guid SesionId, decimal MontoCierreReal, string? Observaciones) : IRequest<ResumenSesionDto>;
 
 public sealed class CerrarCajaCommandValidator : AbstractValidator<CerrarCajaCommand>
@@ -115,6 +140,7 @@ public sealed class CerrarCajaCommandHandler(IApplicationDbContext db, ICurrentU
             .Include(s => s.Caja)
             .SingleOrDefaultAsync(s => s.Id == request.SesionId, cancellationToken)
             ?? throw new NotFoundException("Sesión de caja", request.SesionId);
+        AccesoCaja.ExigirPropiaOSupervisor(sesion, usuarioActual, "cerrar");
 
         var efectivoCobrado = await ResumenSesionBuilder.TotalEfectivoAsync(db, sesion.Id, cancellationToken);
 
@@ -127,8 +153,10 @@ public sealed class CerrarCajaCommandHandler(IApplicationDbContext db, ICurrentU
             < 0 => $"faltante de {RegistradorAuditoria.Importe(-diferencia)}",
             _ => "sin diferencias"
         };
+        var deOtro = sesion.EsDe(usuarioId) ? string.Empty
+            : $" de {await db.Usuarios.Where(u => u.Id == sesion.UsuarioAperturaId).Select(u => u.NombreCompleto).SingleAsync(cancellationToken)}";
         auditoria.Registrar(AccionesAuditoria.CajaCerrada, nameof(CajaSesion), sesion.Id,
-            $"Caja '{sesion.Caja!.Nombre}' cerrada. Esperado en efectivo: {RegistradorAuditoria.Importe(sesion.MontoCierreSistema ?? 0m)}; " +
+            $"Caja{deOtro} cerrada. Esperado en efectivo: {RegistradorAuditoria.Importe(sesion.MontoCierreSistema ?? 0m)}; " +
             $"contado: {RegistradorAuditoria.Importe(request.MontoCierreReal)}; {arqueo}." +
             (string.IsNullOrWhiteSpace(request.Observaciones) ? string.Empty : $" Observaciones: {request.Observaciones.Trim()}"));
         await db.SaveChangesAsync(cancellationToken);
@@ -208,6 +236,37 @@ internal static class ResumenSesionBuilder
             resultado,
             sesion.Observaciones);
     }
+}
+
+/// <summary>Caja por usuario: quién puede ver, cerrar y operar cada caja.</summary>
+internal static class AccesoCaja
+{
+    /// <summary>Ver o cerrar: la propia, o cualquiera con el permiso de ver y cerrar cajas de otros usuarios.</summary>
+    public static void ExigirPropiaOSupervisor(CajaSesion sesion, ICurrentUserService usuarioActual, string accion)
+    {
+        if (usuarioActual.UsuarioId is { } id && sesion.EsDe(id))
+            return;
+        if (!usuarioActual.TienePermiso(Permisos.CajaCerrar))
+            throw new AccesoDenegadoException($"Solo podés {accion} tu propia caja.");
+    }
+
+    /// <summary>
+    /// Vender, cobrar, pagar o devolver dinero: solo desde la caja propia y abierta. Así cada usuario rinde su caja.
+    /// </summary>
+    public static async Task<CajaSesion> PropiaAbiertaAsync(IApplicationDbContext db, Guid sesionId, Guid usuarioId, CancellationToken ct)
+    {
+        var sesion = await db.CajaSesiones.SingleOrDefaultAsync(s => s.Id == sesionId, ct)
+            ?? throw new NotFoundException("Sesión de caja", sesionId);
+        if (!sesion.EsDe(usuarioId))
+            throw new AccesoDenegadoException("Solo podés operar con tu propia caja.");
+        if (!sesion.EnCurso)
+            throw new DomainException("Tu caja está cerrada: abrila de nuevo para seguir operando.");
+        return sesion;
+    }
+
+    /// <summary>La caja abierta del usuario, o null si no tiene.</summary>
+    public static Task<CajaSesion?> PropiaAbiertaOVaciaAsync(IApplicationDbContext db, Guid usuarioId, CancellationToken ct) =>
+        db.CajaSesiones.SingleOrDefaultAsync(s => s.EnCurso && s.UsuarioAperturaId == usuarioId, ct);
 }
 
 /// <summary>

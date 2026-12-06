@@ -3,7 +3,8 @@ using PosVentas.Domain.Common;
 namespace PosVentas.Domain.Entities;
 
 /// <summary>
-/// Turno de una caja: apertura con fondo inicial, y cierre con arqueo (sobrante / faltante).
+/// Caja de un usuario (turno): apertura con fondo inicial y cierre con arqueo (sobrante / faltante).
+/// Es de quien la abrió: solo él vende, cobra y paga desde ella. Un usuario tiene a lo sumo una abierta.
 /// </summary>
 public sealed class CajaSesion : TenantEntity
 {
@@ -36,6 +37,8 @@ public sealed class CajaSesion : TenantEntity
     public decimal TotalDevoluciones { get; private set; }
     public byte[] RowVersion { get; private set; } = [];
 
+    public bool EsDe(Guid usuarioId) => UsuarioAperturaId == usuarioId;
+
     private CajaSesion(Guid id) : base(id) { }
 
     // Requerido por EF Core
@@ -48,8 +51,8 @@ public sealed class CajaSesion : TenantEntity
             throw new DomainException("El usuario que abre la caja es obligatorio.");
         if (montoApertura < 0)
             throw new DomainException("El monto de apertura no puede ser negativo.");
-
-        caja.MarcarComoAbierta();
+        if (!caja.EstaActivo)
+            throw new DomainException($"La caja '{caja.Nombre}' está dada de baja.");
 
         return new CajaSesion(Guid.NewGuid())
         {
@@ -126,8 +129,6 @@ public sealed class CajaSesion : TenantEntity
         // El neto en efectivo puede ser negativo (pagos a proveedores con el fondo), no el total en caja.
         if (MontoApertura + totalCobradoEnEfectivo < 0 || montoCierreReal < 0)
             throw new DomainException("Los montos de cierre no pueden ser negativos.");
-
-        caja.MarcarComoCerrada();
 
         UsuarioCierreId = usuarioCierreId;
         FechaCierreUtc = DateTime.UtcNow;

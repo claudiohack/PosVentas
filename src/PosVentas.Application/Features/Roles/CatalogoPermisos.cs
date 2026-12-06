@@ -19,8 +19,8 @@ public static class CatalogoPermisos
         ]),
         new("Caja",
         [
-            new(Permisos.CajaOperar, "Operar caja", "Ver las cajas, abrir turnos y consultar el resumen del turno."),
-            new(Permisos.CajaCerrar, "Cerrar y arquear caja", "Cerrar el turno con el arqueo de efectivo.")
+            new(Permisos.CajaOperar, "Operar su caja", "Abrir su propia caja, ver su resumen y cerrarla con arqueo."),
+            new(Permisos.CajaCerrar, "Supervisar cajas", "Ver las cajas abiertas de todos los usuarios y cerrarlas con arqueo.")
         ]),
         new("Clientes",
         [

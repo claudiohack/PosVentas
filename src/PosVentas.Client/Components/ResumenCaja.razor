@@ -1,0 +1,37 @@
+@* Resumen de una caja abierta: cobrado por medio de pago, cobranzas, devoluciones, pagos y efectivo esperado. *@
+
+<table>
+    <thead><tr><th>Medio de pago</th><th class="num">Cobrado</th></tr></thead>
+    <tbody>
+        @foreach (var total in Resumen.TotalesPorMedio)
+        {
+            <tr><td>@Etiquetas.Medio(total.Medio)</td><td class="num">@Pesos(total.Total)</td></tr>
+        }
+    </tbody>
+    <tfoot>
+        <tr><th>@Resumen.CantidadVentas ventas</th><th class="num">@Pesos(Resumen.TotalVendido)</th></tr>
+    </tfoot>
+</table>
+
+<p>
+    Cobranzas de cuenta corriente: @Resumen.CantidadCobranzas · @Pesos(Resumen.TotalCobranzas)
+    · Vendido a cuenta corriente: @Pesos(Resumen.TotalVentasCuentaCorriente)
+</p>
+
+@if (Resumen.CantidadDevoluciones > 0)
+{
+    <p>Devoluciones por anulación: @Resumen.CantidadDevoluciones · @Pesos(Resumen.TotalDevoluciones) (las devueltas en efectivo ya están descontadas).</p>
+}
+
+@if (Resumen.CantidadPagosProveedores > 0)
+{
+    <p>Pagos a proveedores: @Resumen.CantidadPagosProveedores · @Pesos(Resumen.TotalPagosProveedores) (los pagos en efectivo ya están descontados).</p>
+}
+
+<p class="destacado">Efectivo esperado en caja: <strong>@Pesos(Resumen.EfectivoEsperado)</strong></p>
+
+@code {
+    [Parameter, EditorRequired] public ResumenSesionDto Resumen { get; set; } = default!;
+
+    private static string Pesos(decimal valor) => valor.ToString("$ #,##0.00");
+}

@@ -33,13 +33,14 @@ public sealed class ObtenerVentaPorIdQueryHandler(IApplicationDbContext db) : IR
 
 public sealed record ObtenerVentasDeSesionQuery(Guid CajaSesionId) : IRequest<IReadOnlyList<VentaResumenDto>>;
 
-public sealed class ObtenerVentasDeSesionQueryHandler(IApplicationDbContext db)
+public sealed class ObtenerVentasDeSesionQueryHandler(IApplicationDbContext db, ICurrentUserService usuarioActual)
     : IRequestHandler<ObtenerVentasDeSesionQuery, IReadOnlyList<VentaResumenDto>>
 {
     public async Task<IReadOnlyList<VentaResumenDto>> Handle(ObtenerVentasDeSesionQuery request, CancellationToken cancellationToken)
     {
-        if (!await db.CajaSesiones.AnyAsync(s => s.Id == request.CajaSesionId, cancellationToken))
-            throw new NotFoundException("Sesión de caja", request.CajaSesionId);
+        var sesion = await db.CajaSesiones.AsNoTracking().SingleOrDefaultAsync(s => s.Id == request.CajaSesionId, cancellationToken)
+            ?? throw new NotFoundException("Sesión de caja", request.CajaSesionId);
+        Cajas.AccesoCaja.ExigirPropiaOSupervisor(sesion, usuarioActual, "ver");
 
         return await db.Ventas.AsNoTracking()
             .Where(v => v.CajaSesionId == request.CajaSesionId)

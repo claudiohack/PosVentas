@@ -43,6 +43,13 @@ public sealed record ReporteCierresCajaDto(
     decimal TotalSobrantes, decimal TotalFaltantes, decimal DiferenciaNeta, decimal TotalVendido,
     IReadOnlyList<CierreCajaDto> Turnos);
 
+public sealed record VentasPorUsuarioDto(
+    Guid UsuarioId, string Usuario, int CantidadVentas, decimal TotalVendido, IReadOnlyList<IngresoPorMedioDto> VentasPorMedio,
+    int CantidadCobranzas, decimal TotalCobranzas, int CantidadAnulaciones, decimal TotalDevueltoEnCaja,
+    int CajasCerradas, decimal Sobrantes, decimal Faltantes);
+
+public sealed record ReporteVentasPorUsuarioDto(PeriodoDto Periodo, IReadOnlyList<VentasPorUsuarioDto> Usuarios);
+
 /// <summary>Rangos rápidos del selector de período del dashboard.</summary>
 public enum RangoRapido
 {

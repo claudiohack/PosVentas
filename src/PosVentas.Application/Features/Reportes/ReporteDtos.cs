@@ -80,6 +80,27 @@ public sealed record CierreCajaDto(
     decimal TotalPagosProveedores,
     string? Observaciones);
 
+/// <summary>
+/// Lo que hizo un usuario en el período, para rendir su caja: ventas vigentes (por medio de pago, con el vuelto
+/// descontado del efectivo), cobranzas de cuenta corriente, anulaciones que hizo y el arqueo de las cajas que abrió
+/// y se cerraron en el período.
+/// </summary>
+public sealed record VentasPorUsuarioDto(
+    Guid UsuarioId,
+    string Usuario,
+    int CantidadVentas,
+    decimal TotalVendido,
+    IReadOnlyList<IngresoPorMedioDto> VentasPorMedio,
+    int CantidadCobranzas,
+    decimal TotalCobranzas,
+    int CantidadAnulaciones,
+    decimal TotalDevueltoEnCaja,
+    int CajasCerradas,
+    decimal Sobrantes,
+    decimal Faltantes);
+
+public sealed record ReporteVentasPorUsuarioDto(PeriodoDto Periodo, IReadOnlyList<VentasPorUsuarioDto> Usuarios);
+
 /// <summary>Auditoría de cajas: turnos cerrados en el período y diferencias de arqueo acumuladas.</summary>
 public sealed record ReporteCierresCajaDto(
     PeriodoDto Periodo,

@@ -3,14 +3,14 @@ using PosVentas.Domain.Common;
 namespace PosVentas.Domain.Entities;
 
 /// <summary>
-/// Caja física (punto de cobro). Sus turnos se registran en <see cref="CajaSesion"/>.
+/// Caja del comercio. Cada usuario abre en ella su propio turno (<see cref="CajaSesion"/>): pueden estar abiertos
+/// a la vez los turnos de varios usuarios, uno por usuario (lo garantiza un índice único filtrado).
 /// </summary>
 public sealed class Caja : TenantEntity
 {
     public const int LongitudMaximaNombre = 100;
 
     public string Nombre { get; private set; } = string.Empty;
-    public bool EstaAbierta { get; private set; }
     public bool EstaActivo { get; private set; }
     public byte[] RowVersion { get; private set; } = [];
 
@@ -21,7 +21,7 @@ public sealed class Caja : TenantEntity
 
     public static Caja Crear(string nombre)
     {
-        var caja = new Caja(Guid.NewGuid()) { EstaActivo = true, EstaAbierta = false };
+        var caja = new Caja(Guid.NewGuid()) { EstaActivo = true };
         caja.Renombrar(nombre);
         return caja;
     }
@@ -34,28 +34,8 @@ public sealed class Caja : TenantEntity
         MarcarModificado();
     }
 
-    internal void MarcarComoAbierta()
-    {
-        if (!EstaActivo)
-            throw new DomainException($"La caja '{Nombre}' está dada de baja.");
-        if (EstaAbierta)
-            throw new DomainException($"La caja '{Nombre}' ya tiene un turno abierto.");
-        EstaAbierta = true;
-        MarcarModificado();
-    }
-
-    internal void MarcarComoCerrada()
-    {
-        if (!EstaAbierta)
-            throw new DomainException($"La caja '{Nombre}' ya está cerrada.");
-        EstaAbierta = false;
-        MarcarModificado();
-    }
-
     public void Desactivar()
     {
-        if (EstaAbierta)
-            throw new DomainException("No se puede dar de baja una caja con un turno abierto.");
         EstaActivo = false;
         MarcarModificado();
     }

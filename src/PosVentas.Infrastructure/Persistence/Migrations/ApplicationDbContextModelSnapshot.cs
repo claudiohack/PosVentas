@@ -90,9 +90,6 @@ namespace PosVentas.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uniqueidentifier");
 
-                    b.Property<bool>("EstaAbierta")
-                        .HasColumnType("bit");
-
                     b.Property<bool>("EstaActivo")
                         .HasColumnType("bit");
 
@@ -212,14 +209,14 @@ namespace PosVentas.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("CajaId")
-                        .IsUnique()
-                        .HasDatabaseName("UX_CajaSesiones_CajaId_EnCurso")
-                        .HasFilter("[EnCurso] = 1");
+                    b.HasIndex("CajaId");
 
                     b.HasIndex("TenantId");
 
-                    b.HasIndex("UsuarioAperturaId");
+                    b.HasIndex("UsuarioAperturaId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_CajaSesiones_UsuarioAperturaId_EnCurso")
+                        .HasFilter("[EnCurso] = 1");
 
                     b.HasIndex("UsuarioCierreId");
 

@@ -3,9 +3,11 @@
 @inject SesionService Sesion
 @inject NavigationManager Navegacion
 
+@* Caja por usuario: cada uno abre, opera y cierra la suya. Con "Supervisar cajas" se ven y se cierran las de todos. *@
+
 <PageTitle>Caja · PosVentas</PageTitle>
 
-<h1>Caja</h1>
+<h1>Mi caja</h1>
 
 @if (error is not null)
 {
@@ -15,95 +17,121 @@
 @if (cierre is not null)
 {
     <section class="tarjeta resultado-cierre">
-        <h2>Turno cerrado · @cierre.Caja</h2>
+        <h2>Caja cerrada@(cierreDe is null ? "" : $" · {cierreDe}")</h2>
         <dl class="cifras">
             <dt>Efectivo esperado</dt><dd>@Pesos(cierre.EfectivoEsperado)</dd>
             <dt>Efectivo contado</dt><dd>@Pesos(cierre.MontoCierreReal ?? 0)</dd>
             <dt>Diferencia</dt>
             <dd class="@ClaseArqueo(cierre.DiferenciaArqueo)">@Pesos(cierre.DiferenciaArqueo ?? 0) · @cierre.ResultadoArqueo</dd>
-            <dt>Ventas del turno</dt><dd>@cierre.CantidadVentas · @Pesos(cierre.TotalVendido)</dd>
+            <dt>Ventas</dt><dd>@cierre.CantidadVentas · @Pesos(cierre.TotalVendido)</dd>
         </dl>
-        <button class="btn-secundario" @onclick="() => cierre = null">Aceptar</button>
+        <button class="btn-secundario" @onclick="() => { cierre = null; cierreDe = null; }">Aceptar</button>
     </section>
 }
 
-@if (cajas is null)
+@if (!cargado)
 {
     <p>Cargando…</p>
 }
 else
 {
-    @foreach (var caja in cajas)
+    <section class="tarjeta caja">
+        <div class="encabezado">
+            <h2>Tu caja</h2>
+            <span class="estado @(miResumen is null ? "cerrada" : "abierta")">@(miResumen is null ? "Cerrada" : "Abierta")</span>
+        </div>
+
+        @if (miSesion is not null && miResumen is not null)
+        {
+            <p>Abierta el @miSesion.FechaAperturaUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm") con un fondo de @Pesos(miSesion.MontoApertura).
+               Sigue abierta aunque cierres la sesión: la retomás cuando vuelvas y la cerrás cuando quieras.</p>
+
+            <ResumenCaja Resumen="miResumen" />
+
+            <p>
+                <button class="btn-secundario" @onclick="() => mostrarCobranza = true">Registrar cobranza</button>
+            </p>
+
+            <form class="fila-form" @onsubmit="() => CerrarAsync(miSesion.Id, null)">
+                <label>
+                    Efectivo contado
+                    <input type="number" min="0" step="0.01" @bind="montoContado" required />
+                </label>
+                <label class="ancho">
+                    Observaciones
+                    <input type="text" maxlength="500" @bind="observaciones" />
+                </label>
+                <button type="submit" class="btn-primario" disabled="@procesando">Cerrar mi caja</button>
+            </form>
+        }
+        else
+        {
+            <p>Abrí tu caja con el efectivo inicial para empezar a vender y cobrar. Al cerrarla rendís lo tuyo.</p>
+            <form class="fila-form" @onsubmit="AbrirAsync">
+                <label>
+                    Fondo inicial
+                    <input type="number" min="0" step="0.01" @bind="montoApertura" required />
+                </label>
+                <button type="submit" class="btn-primario" disabled="@procesando">Abrir mi caja</button>
+            </form>
+        }
+    </section>
+
+    @if (PuedeSupervisar)
     {
-        <section class="tarjeta caja">
-            <div class="encabezado">
-                <h2>@caja.Nombre</h2>
-                <span class="estado @(caja.EstaAbierta ? "abierta" : "cerrada")">@(caja.EstaAbierta ? "Abierta" : "Cerrada")</span>
-            </div>
-
-            @if (caja.SesionActiva is { } sesion && resumenes.TryGetValue(sesion.Id, out var resumen))
+        <section class="tarjeta">
+            <h2>Cajas abiertas de todos los usuarios</h2>
+            @if (otras.Count == 0)
             {
-                <p>Abierta el @sesion.FechaAperturaUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm") con un fondo de @Pesos(sesion.MontoApertura).</p>
-
+                <p>No hay otras cajas abiertas.</p>
+            }
+            else
+            {
                 <table>
-                    <thead><tr><th>Medio de pago</th><th class="num">Cobrado</th></tr></thead>
+                    <thead>
+                        <tr><th>Usuario</th><th>Abierta desde</th><th class="num">Fondo</th><th class="num">Ventas</th><th class="num">Vendido</th><th></th></tr>
+                    </thead>
                     <tbody>
-                        @foreach (var total in resumen.TotalesPorMedio)
+                        @foreach (var c in otras)
                         {
-                            <tr><td>@Etiquetas.Medio(total.Medio)</td><td class="num">@Pesos(total.Total)</td></tr>
+                            <tr>
+                                <td>@c.Usuario</td>
+                                <td>@c.Sesion.FechaAperturaUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</td>
+                                <td class="num">@Pesos(c.Sesion.MontoApertura)</td>
+                                <td class="num">@c.CantidadVentas</td>
+                                <td class="num">@Pesos(c.TotalVendido)</td>
+                                <td>
+                                    @if (seleccionada?.Sesion.Id == c.Sesion.Id)
+                                    {
+                                        <button class="btn-link" @onclick="() => { seleccionada = null; resumenSeleccionada = null; }">Ocultar</button>
+                                    }
+                                    else
+                                    {
+                                        <button class="btn-link" @onclick="() => VerAsync(c)">Ver y cerrar</button>
+                                    }
+                                </td>
+                            </tr>
                         }
                     </tbody>
-                    <tfoot>
-                        <tr><th>@resumen.CantidadVentas ventas</th><th class="num">@Pesos(resumen.TotalVendido)</th></tr>
-                    </tfoot>
                 </table>
 
-                <p>
-                    Cobranzas de cuenta corriente: @resumen.CantidadCobranzas · @Pesos(resumen.TotalCobranzas)
-                    · Vendido a cuenta corriente: @Pesos(resumen.TotalVentasCuentaCorriente)
-                    <button class="btn-secundario" @onclick="() => mostrarCobranza = true">Registrar cobranza</button>
-                </p>
-
-                @if (resumen.CantidadDevoluciones > 0)
+                @if (seleccionada is not null && resumenSeleccionada is not null)
                 {
-                    <p>Devoluciones por anulación: @resumen.CantidadDevoluciones · @Pesos(resumen.TotalDevoluciones) (las devueltas en efectivo ya están descontadas).</p>
+                    <h3>Caja de @seleccionada.Usuario</h3>
+                    <ResumenCaja Resumen="resumenSeleccionada" />
+                    <p class="aviso">Vas a cerrar la caja de @seleccionada.Usuario: contá el efectivo de esa caja. Queda registrado que la cerraste vos.</p>
+                    <form class="fila-form" @onsubmit="() => CerrarAsync(seleccionada.Sesion.Id, seleccionada.Usuario)">
+                        <label>
+                            Efectivo contado
+                            <input type="number" min="0" step="0.01" @bind="montoContadoOtra" required />
+                        </label>
+                        <label class="ancho">
+                            Observaciones
+                            <input type="text" maxlength="500" @bind="observacionesOtra" />
+                        </label>
+                        <button type="submit" class="btn-primario" disabled="@procesando">Cerrar caja de @seleccionada.Usuario</button>
+                    </form>
                 }
-
-                @if (resumen.CantidadPagosProveedores > 0)
-                {
-                    <p>Pagos a proveedores: @resumen.CantidadPagosProveedores · @Pesos(resumen.TotalPagosProveedores) (los pagos en efectivo ya están descontados).</p>
-                }
-
-                <p class="destacado">Efectivo esperado en caja: <strong>@Pesos(resumen.EfectivoEsperado)</strong></p>
-
-                @if (!Sesion.Tiene(Permisos.CajaCerrar))
-                {
-                    <p class="aviso">Tu rol no tiene permiso para cerrar y arquear la caja.</p>
-                }
-                else
-                {
-                <form class="fila-form" @onsubmit="() => CerrarAsync(sesion.Id)">
-                    <label>
-                        Efectivo contado
-                        <input type="number" min="0" step="0.01" @bind="montoContado" required />
-                    </label>
-                    <label class="ancho">
-                        Observaciones
-                        <input type="text" maxlength="500" @bind="observaciones" />
-                    </label>
-                    <button type="submit" class="btn-primario" disabled="@procesando">Cerrar caja</button>
-                </form>
-                }
-            }
-            else if (!caja.EstaAbierta)
-            {
-                <form class="fila-form" @onsubmit="() => AbrirAsync(caja.Id)">
-                    <label>
-                        Fondo inicial
-                        <input type="number" min="0" step="0.01" @bind="montoApertura" required />
-                    </label>
-                    <button type="submit" class="btn-primario" disabled="@procesando">Abrir caja</button>
-                </form>
             }
         </section>
     }
@@ -120,24 +148,25 @@ else
 }
 
 @code {
+    private bool cargado;
     private bool mostrarCobranza;
     private string? mensaje;
-
-    private async Task AlRegistrarCobranzaAsync(ReciboCobranzaDto recibo)
-    {
-        mostrarCobranza = false;
-        mensaje = $"Cobro de {Pesos(recibo.Monto)} a {recibo.Cliente} registrado. Saldo restante: {Pesos(recibo.SaldoResultante)}.";
-        await CargarAsync();
-    }
-
-    private List<CajaDto>? cajas;
-    private readonly Dictionary<Guid, ResumenSesionDto> resumenes = [];
+    private SesionCajaDto? miSesion;
+    private ResumenSesionDto? miResumen;
+    private List<CajaAbiertaDto> otras = [];
+    private CajaAbiertaDto? seleccionada;
+    private ResumenSesionDto? resumenSeleccionada;
     private ResumenSesionDto? cierre;
+    private string? cierreDe;
     private decimal montoApertura;
     private decimal montoContado;
     private string? observaciones;
+    private decimal montoContadoOtra;
+    private string? observacionesOtra;
     private string? error;
     private bool procesando;
+
+    private bool PuedeSupervisar => Sesion.Tiene(Permisos.CajaCerrar);
 
     protected override async Task OnInitializedAsync()
     {
@@ -153,30 +182,68 @@ else
     {
         await EjecutarAsync(async () =>
         {
-            cajas = await Api.ObtenerCajasAsync();
-            resumenes.Clear();
-            foreach (var sesion in cajas.Where(c => c.SesionActiva is not null).Select(c => c.SesionActiva!))
-                resumenes[sesion.Id] = await Api.ObtenerResumenAsync(sesion.Id);
+            miSesion = (await Api.ObtenerMiCajaAsync()).Sesion;
+            miResumen = miSesion is null ? null : await Api.ObtenerResumenAsync(miSesion.Id);
+            if (PuedeSupervisar)
+            {
+                var yo = Sesion.Actual!.UsuarioId;
+                otras = (await Api.ObtenerCajasAbiertasAsync()).Where(c => c.Sesion.UsuarioAperturaId != yo).ToList();
+                if (seleccionada is not null && otras.All(c => c.Sesion.Id != seleccionada.Sesion.Id))
+                {
+                    seleccionada = null;
+                    resumenSeleccionada = null;
+                }
+            }
+            cargado = true;
         });
     }
 
-    private async Task AbrirAsync(Guid cajaId)
+    private async Task VerAsync(CajaAbiertaDto caja)
     {
         await EjecutarAsync(async () =>
         {
-            await Api.AbrirCajaAsync(cajaId, montoApertura);
+            resumenSeleccionada = await Api.ObtenerResumenAsync(caja.Sesion.Id);
+            seleccionada = caja;
+            montoContadoOtra = 0;
+            observacionesOtra = null;
+        });
+    }
+
+    private async Task AlRegistrarCobranzaAsync(ReciboCobranzaDto recibo)
+    {
+        mostrarCobranza = false;
+        mensaje = $"Cobro de {Pesos(recibo.Monto)} a {recibo.Cliente} registrado. Saldo restante: {Pesos(recibo.SaldoResultante)}.";
+        await CargarAsync();
+    }
+
+    private async Task AbrirAsync()
+    {
+        await EjecutarAsync(async () =>
+        {
+            await Api.AbrirCajaAsync(montoApertura);
             montoApertura = 0;
             await CargarAsync();
         });
     }
 
-    private async Task CerrarAsync(Guid sesionId)
+    /// <param name="de">Nombre del dueño si es la caja de otro usuario; null si es la propia.</param>
+    private async Task CerrarAsync(Guid sesionId, string? de)
     {
         await EjecutarAsync(async () =>
         {
-            cierre = await Api.CerrarCajaAsync(sesionId, montoContado, observaciones);
-            montoContado = 0;
-            observaciones = null;
+            if (de is null)
+            {
+                cierre = await Api.CerrarCajaAsync(sesionId, montoContado, observaciones);
+                montoContado = 0;
+                observaciones = null;
+            }
+            else
+            {
+                cierre = await Api.CerrarCajaAsync(sesionId, montoContadoOtra, observacionesOtra);
+                seleccionada = null;
+                resumenSeleccionada = null;
+            }
+            cierreDe = de;
             await CargarAsync();
         });
     }
