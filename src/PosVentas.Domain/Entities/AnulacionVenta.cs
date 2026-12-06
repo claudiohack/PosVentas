@@ -98,7 +98,7 @@ public sealed class AnulacionVenta : TenantEntity
         if (devoluciones.Count > 0)
         {
             if (sesionDevolucion is null || !sesionDevolucion.EnCurso)
-                throw new DomainException("Para devolver el dinero de la venta tiene que haber una caja abierta.");
+                throw new DomainException("Para devolver el dinero de la venta tenés que tener tu caja abierta.");
 
             var efectivo = devoluciones.Where(d => d.Medio == MedioPago.Efectivo).Sum(d => d.Monto);
             if (efectivo > efectivoDisponible)

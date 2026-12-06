@@ -218,13 +218,13 @@ else
                 {
                     <table>
                         <thead>
-                            <tr><th>Caja</th><th>Cierre</th><th>Cerró</th><th class="num">Esperado</th><th class="num">Contado</th><th class="num">Diferencia</th><th>Resultado</th></tr>
+                            <tr><th>Caja de</th><th>Cierre</th><th>Cerró</th><th class="num">Esperado</th><th class="num">Contado</th><th class="num">Diferencia</th><th>Resultado</th></tr>
                         </thead>
                         <tbody>
                             @foreach (var t in cajas.Turnos)
                             {
                                 <tr>
-                                    <td>@t.Caja</td>
+                                    <td>@t.UsuarioApertura</td>
                                     <td>@t.FechaCierreUtc.ToLocalTime().ToString("dd/MM HH:mm")</td>
                                     <td>@t.UsuarioCierre</td>
                                     <td class="num">@Pesos(t.EfectivoEsperado)</td>
@@ -235,6 +235,48 @@ else
                             }
                         </tbody>
                     </table>
+                }
+            </section>
+        }
+
+        @if (usuarios is not null)
+        {
+            <section class="tarjeta panel-dashboard-unico">
+                <h2>Ventas y cobros por usuario</h2>
+                @if (usuarios.Usuarios.Count == 0)
+                {
+                    <p>No hay movimientos en el período.</p>
+                }
+                else
+                {
+                    <div class="tabla-scroll">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Usuario</th><th class="num">Ventas</th><th class="num">Vendido</th><th>Por medio de pago</th>
+                                    <th class="num">Cobranzas</th><th class="num">Anulaciones (devuelto)</th><th class="num">Cajas cerradas</th>
+                                    <th class="num">Sobrantes</th><th class="num">Faltantes</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var u in usuarios.Usuarios)
+                                {
+                                    <tr>
+                                        <td>@u.Usuario</td>
+                                        <td class="num">@u.CantidadVentas</td>
+                                        <td class="num">@Pesos(u.TotalVendido)</td>
+                                        <td>@string.Join(" · ", u.VentasPorMedio.Select(m => $"{Etiquetas.Medio(m.Medio)} {Pesos(m.Total)}"))</td>
+                                        <td class="num">@u.CantidadCobranzas · @Pesos(u.TotalCobranzas)</td>
+                                        <td class="num">@u.CantidadAnulaciones · @Pesos(u.TotalDevueltoEnCaja)</td>
+                                        <td class="num">@u.CajasCerradas</td>
+                                        <td class="num">@Pesos(u.Sobrantes)</td>
+                                        <td class="num @(u.Faltantes > 0 ? "faltante" : null)">@Pesos(u.Faltantes)</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                    <p class="ayuda">Ventas vigentes del período (el efectivo, neto del vuelto). Sobrantes y faltantes: del arqueo de las cajas que abrió cada usuario y se cerraron en el período.</p>
                 }
             </section>
         }
@@ -261,6 +303,7 @@ else
     private TopProductosDto? top;
     private RentabilidadPorCategoriaDto? categorias;
     private ReporteCierresCajaDto? cajas;
+    private ReporteVentasPorUsuarioDto? usuarios;
     private List<ProductoDto> criticos = [];
     private string? error;
     private bool cargando;
@@ -308,7 +351,9 @@ else
             var tareaCategorias = Api.ObtenerRentabilidadPorCategoriaAsync(desde, hasta);
             var tareaCajas = Api.ObtenerReporteCajasAsync(desde, hasta);
             var tareaCriticos = Api.ObtenerProductosStockBajoAsync();
-            await Task.WhenAll(tareaResumen, tareaTop, tareaCategorias, tareaCajas, tareaCriticos);
+            var tareaUsuarios = Api.ObtenerReporteUsuariosAsync(desde, hasta);
+            await Task.WhenAll(tareaResumen, tareaTop, tareaCategorias, tareaCajas, tareaCriticos, tareaUsuarios);
+            usuarios = tareaUsuarios.Result;
 
             resumen = tareaResumen.Result;
             top = tareaTop.Result;

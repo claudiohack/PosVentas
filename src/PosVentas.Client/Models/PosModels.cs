@@ -107,7 +107,11 @@ public sealed record SesionCajaDto(
     decimal MontoApertura,
     bool EnCurso);
 
-public sealed record CajaDto(Guid Id, string Nombre, bool EstaAbierta, SesionCajaDto? SesionActiva);
+/// <summary>La caja abierta del usuario actual; null si no tiene una abierta.</summary>
+public sealed record MiCajaDto(SesionCajaDto? Sesion);
+
+/// <summary>Una caja abierta de cualquier usuario (vista de quien supervisa cajas).</summary>
+public sealed record CajaAbiertaDto(SesionCajaDto Sesion, string Usuario, int CantidadVentas, decimal TotalVendido);
 
 public sealed record TotalPorMedioDto(MedioPago Medio, decimal Total);
 

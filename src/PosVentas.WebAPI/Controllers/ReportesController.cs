@@ -51,4 +51,12 @@ public sealed class ReportesController(ISender mediator) : ControllerBase
     public async Task<ActionResult<ReporteCierresCajaDto>> Cajas(
         [FromQuery] DateOnly? desde, [FromQuery] DateOnly? hasta, [FromQuery] Guid? cajaId, CancellationToken ct)
         => Ok(await mediator.Send(new GetReporteCierresCajaQuery(desde, hasta, cajaId), ct));
+
+    /// <summary>Ventas y cobros por usuario en el período: para rendir la caja de cada uno.</summary>
+    [HttpGet("usuarios")]
+    [AutorizarPermiso(Permisos.ReportesVer)]
+    [ProducesResponseType<ReporteVentasPorUsuarioDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<ReporteVentasPorUsuarioDto>> Usuarios(
+        [FromQuery] DateOnly? desde, [FromQuery] DateOnly? hasta, CancellationToken ct)
+        => Ok(await mediator.Send(new GetReporteVentasPorUsuarioQuery(desde, hasta), ct));
 }

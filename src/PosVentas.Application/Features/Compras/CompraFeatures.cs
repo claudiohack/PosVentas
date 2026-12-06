@@ -106,7 +106,7 @@ public sealed class RegistrarCompraCommandHandler(IApplicationDbContext db, ICur
         foreach (var item in request.Items)
             compra.AgregarItem(productos[item.ProductoId], item.Cantidad, item.CostoUnitario);
 
-        var sesion = await ResolverSesionDePagoAsync(request, ct);
+        var sesion = await ResolverSesionDePagoAsync(request, usuarioId, ct);
         if (sesion is not null && compra.FormaPago == FormaPagoCompra.Efectivo)
             await ExigirEfectivoSuficienteAsync(sesion, compra.MontoTotal, ct);
 
@@ -123,27 +123,19 @@ public sealed class RegistrarCompraCommandHandler(IApplicationDbContext db, ICur
         return CompraMapper.ToDto(compra, proveedor.RazonSocial);
     }
 
-    private async Task<CajaSesion?> ResolverSesionDePagoAsync(RegistrarCompraCommand request, CancellationToken ct)
+    /// <summary>
+    /// Caja por usuario: el pago al contado sale de la caja propia y abierta. Si no se indica y el usuario no tiene
+    /// una abierta, la compra se registra sin impacto en caja.
+    /// </summary>
+    private async Task<CajaSesion?> ResolverSesionDePagoAsync(RegistrarCompraCommand request, Guid usuarioId, CancellationToken ct)
     {
         if (request.FormaPago == FormaPagoCompra.CuentaCorrienteProveedor)
             return null;
 
         if (request.CajaSesionId is { } sesionId)
-        {
-            var indicada = await db.CajaSesiones.SingleOrDefaultAsync(s => s.Id == sesionId, ct)
-                ?? throw new NotFoundException("Sesión de caja", sesionId);
-            if (!indicada.EnCurso)
-                throw new DomainException("La caja indicada está cerrada: no se puede pagar desde ella.");
-            return indicada;
-        }
+            return await AccesoCaja.PropiaAbiertaAsync(db, sesionId, usuarioId, ct);
 
-        var abiertas = await db.CajaSesiones.Where(s => s.EnCurso).Take(2).ToListAsync(ct);
-        return abiertas.Count switch
-        {
-            0 => null,
-            1 => abiertas[0],
-            _ => throw new DomainException("Hay más de una caja abierta: indicá desde cuál se paga la compra.")
-        };
+        return await AccesoCaja.PropiaAbiertaOVaciaAsync(db, usuarioId, ct);
     }
 
     private async Task ExigirEfectivoSuficienteAsync(CajaSesion sesion, decimal monto, CancellationToken ct)

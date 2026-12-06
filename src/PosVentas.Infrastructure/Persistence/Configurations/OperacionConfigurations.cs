@@ -53,11 +53,12 @@ internal sealed class CajaSesionConfiguration : IEntityTypeConfiguration<CajaSes
             .HasForeignKey(s => s.UsuarioCierreId)
             .OnDelete(DeleteBehavior.Restrict);
 
-        // Una caja solo puede tener un turno abierto a la vez (garantizado por la base)
-        builder.HasIndex(s => s.CajaId)
+        // Caja por usuario: cada usuario tiene a lo sumo una caja abierta (garantizado por la base)
+        builder.HasIndex(s => s.UsuarioAperturaId)
             .IsUnique()
             .HasFilter("[EnCurso] = 1")
-            .HasDatabaseName("UX_CajaSesiones_CajaId_EnCurso");
+            .HasDatabaseName("UX_CajaSesiones_UsuarioAperturaId_EnCurso");
+        builder.HasIndex(s => s.CajaId);
     }
 }
 

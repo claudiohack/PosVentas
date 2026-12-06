@@ -71,8 +71,8 @@ public sealed class VentasYCajaTests(PosVentasApiFactory factory)
         Assert.Equal("Faltante", cierre.ResultadoArqueo);
 
         // La caja quedó cerrada y no admite más ventas
-        var cajas = await a.Http.GetFromJsonAsync<List<CajaDto>>("/api/cajas", ApiTestHelpers.Json);
-        Assert.False(Assert.Single(cajas!).EstaAbierta);
+        var miCaja = await a.Http.GetFromJsonAsync<MiCajaDto>("/api/cajas/mi-caja", ApiTestHelpers.Json);
+        Assert.Null(miCaja!.Sesion);
         var fueraDeTurno = await VenderAsync(a, sesion.Id, [(gravado.Id, 1m)], [("Efectivo", 2000m)]);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, fueraDeTurno.StatusCode);
     }
@@ -143,16 +143,20 @@ public sealed class VentasYCajaTests(PosVentasApiFactory factory)
     }
 
     [Fact]
-    public async Task No_se_puede_abrir_dos_veces_la_misma_caja()
+    public async Task Un_usuario_no_puede_tener_dos_cajas_abiertas_y_retoma_la_suya()
     {
         var a = await factory.RegistrarComercioAsync();
-        var caja = Assert.Single((await a.Http.GetFromJsonAsync<List<CajaDto>>("/api/cajas", ApiTestHelpers.Json))!);
 
-        var primera = await a.Http.PostAsJsonAsync($"/api/cajas/{caja.Id}/apertura", new { montoApertura = 100 });
-        var segunda = await a.Http.PostAsJsonAsync($"/api/cajas/{caja.Id}/apertura", new { montoApertura = 100 });
+        var primera = await a.Http.PostAsJsonAsync("/api/cajas/apertura", new { montoApertura = 100 });
+        var segunda = await a.Http.PostAsJsonAsync("/api/cajas/apertura", new { montoApertura = 100 });
 
         Assert.Equal(HttpStatusCode.Created, primera.StatusCode);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, segunda.StatusCode);
+
+        // La retoma en otra sesión (nuevo login del mismo usuario): sigue siendo la misma caja
+        var abierta = (await primera.Content.ReadFromJsonAsync<SesionCajaDto>(ApiTestHelpers.Json))!;
+        var miCaja = await a.Http.GetFromJsonAsync<MiCajaDto>("/api/cajas/mi-caja", ApiTestHelpers.Json);
+        Assert.Equal(abierta.Id, miCaja!.Sesion!.Id);
     }
 
     [Fact]
@@ -165,7 +169,6 @@ public sealed class VentasYCajaTests(PosVentasApiFactory factory)
         var sesionA = await AbrirCajaAsync(a, 0m);
         var sesionB = await AbrirCajaAsync(b, 0m);
         var ventaA = await VenderOkAsync(a, sesionA.Id, [(productoA.Id, 1m)], [("Efectivo", 1573m)]);
-        var cajaA = Assert.Single((await a.Http.GetFromJsonAsync<List<CajaDto>>("/api/cajas", ApiTestHelpers.Json))!);
 
         // Producto de A en la caja de B
         Assert.Equal(HttpStatusCode.NotFound, (await VenderAsync(b, sesionB.Id, [(productoA.Id, 1m)], [("Efectivo", 2000m)])).StatusCode);
@@ -175,7 +178,6 @@ public sealed class VentasYCajaTests(PosVentasApiFactory factory)
         Assert.Equal(HttpStatusCode.NotFound, (await b.Http.GetAsync($"/api/ventas/{ventaA.Id}")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await b.Http.GetAsync($"/api/cajas/sesiones/{sesionA.Id}/resumen")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await b.Http.PostAsJsonAsync($"/api/cajas/sesiones/{sesionA.Id}/cierre", new { montoCierreReal = 0 })).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await b.Http.PostAsJsonAsync($"/api/cajas/{cajaA.Id}/apertura", new { montoApertura = 0 })).StatusCode);
 
         // A sigue intacto
         Assert.Equal(4m, (await ObtenerProductoAsync(a, productoA.Id)).StockActual);
@@ -189,8 +191,7 @@ public sealed class VentasYCajaTests(PosVentasApiFactory factory)
 
     private static async Task<SesionCajaDto> AbrirCajaAsync(ComercioDePrueba comercio, decimal monto)
     {
-        var caja = Assert.Single((await comercio.Http.GetFromJsonAsync<List<CajaDto>>("/api/cajas", ApiTestHelpers.Json))!);
-        var respuesta = await comercio.Http.PostAsJsonAsync($"/api/cajas/{caja.Id}/apertura", new { montoApertura = monto });
+        var respuesta = await comercio.Http.PostAsJsonAsync("/api/cajas/apertura", new { montoApertura = monto });
         Assert.Equal(HttpStatusCode.Created, respuesta.StatusCode);
         return (await respuesta.Content.ReadFromJsonAsync<SesionCajaDto>(ApiTestHelpers.Json))!;
     }

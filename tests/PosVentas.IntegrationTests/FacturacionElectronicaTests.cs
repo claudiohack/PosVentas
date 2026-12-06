@@ -372,8 +372,8 @@ public sealed class FacturacionElectronicaTests(PosVentasApiFactory factory)
     private static async Task<(Guid Sesion, Guid Producto)> PrepararVentaAsync(ComercioDePrueba comercio, decimal precio, decimal iva, decimal stock = 20m)
     {
         var producto = await comercio.CrearProductoOkAsync($"SKU-{Guid.NewGuid():N}"[..20], precioCompra: precio, ganancia: 0m, iva: iva, stockInicial: stock);
-        var cajas = await comercio.Http.GetFromJsonAsync<List<CajaDto>>("/api/cajas", ApiTestHelpers.Json);
-        var sesion = cajas!.Single().SesionActiva ?? await comercio.AbrirCajaAsync(0m);
+        var miCaja = await comercio.Http.GetFromJsonAsync<MiCajaDto>("/api/cajas/mi-caja", ApiTestHelpers.Json);
+        var sesion = miCaja!.Sesion ?? await comercio.AbrirCajaAsync(0m);
         return (sesion.Id, producto.Id);
     }
 

@@ -124,23 +124,11 @@ else
             {
                 @if (sesionesAbiertas.Count == 0)
                 {
-                    <p class="aviso">No hay caja abierta: la compra se registra sin egreso de caja.</p>
-                }
-                else if (sesionesAbiertas.Count == 1)
-                {
-                    <p>Se paga desde: <strong>@sesionesAbiertas[0].Caja</strong></p>
+                    <p class="aviso">No tenés tu caja abierta: la compra se registra sin egreso de caja.</p>
                 }
                 else
                 {
-                    <label>
-                        Caja desde la que se paga
-                        <select @bind="sesionId">
-                            @foreach (var s in sesionesAbiertas)
-                            {
-                                <option value="@s.Id">@s.Caja</option>
-                            }
-                        </select>
-                    </label>
+                    <p>Se paga desde <strong>tu caja</strong>.</p>
                 }
             }
 
@@ -243,8 +231,7 @@ else
 
     private async Task RefrescarContextoAsync()
     {
-        var cajas = await Api.ObtenerCajasAsync();
-        sesionesAbiertas = cajas.Where(c => c.SesionActiva is not null).Select(c => c.SesionActiva!).ToList();
+        sesionesAbiertas = await Api.ObtenerMiCajaAbiertaAsync();
         if (sesionesAbiertas.All(s => s.Id != sesionId))
             sesionId = sesionesAbiertas.FirstOrDefault()?.Id ?? Guid.Empty;
         stockBajo = await Api.ObtenerProductosStockBajoAsync();

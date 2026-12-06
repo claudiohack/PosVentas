@@ -9,51 +9,62 @@ using PosVentas.WebAPI.Security;
 
 namespace PosVentas.WebAPI.Controllers;
 
+/// <summary>
+/// Caja por usuario: cada usuario abre, opera y cierra su propia caja. Quien tiene "Supervisar cajas"
+/// (caja.cerrar; el Administrador siempre) ve las abiertas de todos y puede cerrarlas.
+/// </summary>
 [ApiController]
 [Route("api/cajas")]
 public sealed class CajasController(ISender mediator) : ControllerBase
 {
-    /// <summary>Cajas del comercio con su turno abierto (si lo hay).</summary>
-    [HttpGet]
+    /// <summary>La caja abierta del usuario actual (Sesion = null si no tiene una abierta).</summary>
+    [HttpGet("mi-caja")]
     [AutorizarPermiso(Permisos.CajaOperar)]
-    [ProducesResponseType<IReadOnlyList<CajaDto>>(StatusCodes.Status200OK)]
-    public async Task<ActionResult<IReadOnlyList<CajaDto>>> Listar(CancellationToken ct)
-        => Ok(await mediator.Send(new ObtenerCajasQuery(), ct));
+    [ProducesResponseType<MiCajaDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<MiCajaDto>> MiCaja(CancellationToken ct)
+        => Ok(await mediator.Send(new ObtenerMiCajaQuery(), ct));
 
-    /// <summary>Abre un turno con el fondo inicial indicado.</summary>
-    [HttpPost("{cajaId:guid}/apertura")]
+    /// <summary>Cajas abiertas de todos los usuarios del comercio.</summary>
+    [HttpGet("abiertas")]
+    [AutorizarPermiso(Permisos.CajaCerrar)]
+    [ProducesResponseType<IReadOnlyList<CajaAbiertaDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<CajaAbiertaDto>>> Abiertas(CancellationToken ct)
+        => Ok(await mediator.Send(new ObtenerCajasAbiertasQuery(), ct));
+
+    /// <summary>El usuario actual abre su caja con el fondo inicial indicado.</summary>
+    [HttpPost("apertura")]
     [AutorizarPermiso(Permisos.CajaOperar)]
     [ProducesResponseType<SesionCajaDto>(StatusCodes.Status201Created)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status422UnprocessableEntity)]
-    public async Task<ActionResult<SesionCajaDto>> Abrir(Guid cajaId, AperturaRequest request, CancellationToken ct)
+    public async Task<ActionResult<SesionCajaDto>> Abrir(AperturaRequest request, CancellationToken ct)
     {
-        var sesion = await mediator.Send(new AbrirCajaCommand(cajaId, request.MontoApertura), ct);
+        var sesion = await mediator.Send(new AbrirCajaCommand(request.MontoApertura), ct);
         return CreatedAtAction(nameof(Resumen), new { sesionId = sesion.Id }, sesion);
     }
 
-    /// <summary>Resumen del turno: ventas, totales por medio de pago y efectivo esperado.</summary>
+    /// <summary>Resumen de la caja: ventas, totales por medio de pago y efectivo esperado.</summary>
     [HttpGet("sesiones/{sesionId:guid}/resumen")]
-    [AutorizarPermiso(Permisos.CajaOperar)]
+    [AutorizarPermiso(Permisos.CajaOperar, Permisos.CajaCerrar)]
     [ProducesResponseType<ResumenSesionDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<ResumenSesionDto>> Resumen(Guid sesionId, CancellationToken ct)
         => Ok(await mediator.Send(new ObtenerResumenSesionQuery(sesionId), ct));
 
-    /// <summary>Ventas registradas en el turno.</summary>
+    /// <summary>Ventas registradas en la caja.</summary>
     [HttpGet("sesiones/{sesionId:guid}/ventas")]
-    [AutorizarPermiso(Permisos.CajaOperar)]
+    [AutorizarPermiso(Permisos.CajaOperar, Permisos.CajaCerrar)]
     [ProducesResponseType<IReadOnlyList<VentaResumenDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<IReadOnlyList<VentaResumenDto>>> Ventas(Guid sesionId, CancellationToken ct)
         => Ok(await mediator.Send(new ObtenerVentasDeSesionQuery(sesionId), ct));
 
     /// <summary>
-    /// Cierra el turno con el efectivo contado y calcula el arqueo (sobrante / faltante).
-    /// Solo administradores y supervisores: el cajero no cierra su propia caja.
+    /// Cierra la caja con el efectivo contado y calcula el arqueo (sobrante / faltante).
+    /// Cada usuario cierra la suya; con "Supervisar cajas", cualquiera.
     /// </summary>
     [HttpPost("sesiones/{sesionId:guid}/cierre")]
-    [AutorizarPermiso(Permisos.CajaCerrar)]
+    [AutorizarPermiso(Permisos.CajaOperar, Permisos.CajaCerrar)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<ResumenSesionDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
