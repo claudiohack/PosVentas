@@ -64,7 +64,7 @@ public sealed class InvitacionesTests(PosVentasApiFactory factory)
 
         // El comercio nuevo opera: tiene su caja y su categoría inicial
         using var nuevo = factory.CrearClienteConToken(auth.AccessToken);
-        Assert.Equal(HttpStatusCode.OK, (await nuevo.GetAsync("/api/cajas")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await nuevo.GetAsync("/api/cajas/mi-caja")).StatusCode);
 
         // La invitación quedó usada: reusarla falla aunque el slug sea otro
         var reuso = await anonimo.PostAsJsonAsync("/api/auth/registro-invitacion", DatosComercio($"otro-{Guid.NewGuid():N}"[..20], invitacion.Token));

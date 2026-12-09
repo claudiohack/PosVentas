@@ -244,6 +244,9 @@ public sealed class AnulacionesTests(PosVentasApiFactory factory)
         Assert.Equal(EstadoVenta.Activa, (await a.Http.GetFromJsonAsync<VentaDto>($"/api/ventas/{venta.Id}", ApiTestHelpers.Json))!.Estado);
 
         using var supervisor = await factory.LoginConRolAsync(a, "super1", "Supervisor");
+        // Caja por usuario: el efectivo se devuelve desde la caja de quien anula, así que sin su caja abierta es 422
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await supervisor.PostAsJsonAsync($"/api/ventas/{venta.Id}/anular", new { motivoAnulacion = Motivo })).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await supervisor.PostAsJsonAsync("/api/cajas/apertura", new { montoApertura = 500m })).StatusCode);
         var anulada = await supervisor.PostAsJsonAsync($"/api/ventas/{venta.Id}/anular", new { motivoAnulacion = Motivo });
         Assert.Equal(HttpStatusCode.OK, anulada.StatusCode);
         Assert.Equal("super1", (await anulada.Content.ReadFromJsonAsync<AnulacionDto>(ApiTestHelpers.Json))!.Usuario);

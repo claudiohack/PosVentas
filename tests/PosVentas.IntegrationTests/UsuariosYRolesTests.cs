@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using Microsoft.IdentityModel.JsonWebTokens;
 using PosVentas.Application.Common.Security;
 using PosVentas.Application.Features.Auth;
+using PosVentas.Application.Features.Cajas;
 using PosVentas.Application.Features.Usuarios;
 using PosVentas.Domain.Enums;
 using PosVentas.IntegrationTests.Infrastructure;
@@ -195,24 +196,52 @@ public sealed class UsuariosYRolesTests(PosVentasApiFactory factory)
     }
 
     [Fact]
-    public async Task Cajero_vende_pero_no_cierra_caja_y_un_supervisor_si()
+    public async Task Caja_por_usuario_cada_uno_opera_y_cierra_la_suya_y_el_administrador_cierra_cualquiera()
     {
         var a = await factory.RegistrarComercioAsync();
-        var producto = await a.CrearProductoOkAsync("SKU-ROL", precioCompra: 100m, ganancia: 0m, iva: 0m, stockInicial: 5m);
-        var sesion = await a.AbrirCajaAsync(0m);
+        var producto = await a.CrearProductoOkAsync("SKU-ROL", precioCompra: 100m, ganancia: 0m, iva: 0m, stockInicial: 10m);
+        var cajaAdmin = await a.AbrirCajaAsync(0m);
 
         using var cajero = await LoginComoAsync(a, "cajero1", RolUsuario.Cajero);
         var comoCajero = a with { Http = cajero };
-        var venta = await comoCajero.VenderAsync(sesion.Id, null, [(producto.Id, 1m)], [("Efectivo", 100m)]);
-        Assert.Equal(HttpStatusCode.Created, venta.StatusCode);
 
-        var cierreCajero = await cajero.PostAsJsonAsync($"/api/cajas/sesiones/{sesion.Id}/cierre", new { montoCierreReal = 100m });
-        Assert.Equal(HttpStatusCode.Forbidden, cierreCajero.StatusCode);
+        // El cajero no puede vender en la caja del administrador (403) ni verla ni cerrarla
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await comoCajero.VenderAsync(cajaAdmin.Id, null, [(producto.Id, 1m)], [("Efectivo", 100m)])).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await cajero.GetAsync($"/api/cajas/sesiones/{cajaAdmin.Id}/resumen")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await cajero.PostAsJsonAsync($"/api/cajas/sesiones/{cajaAdmin.Id}/cierre", new { montoCierreReal = 0m })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await cajero.GetAsync("/api/cajas/abiertas")).StatusCode);
 
+        // Abre su propia caja (a la vez que la del administrador) y vende en ella
+        var cajaCajero = await comoCajero.AbrirCajaAsync(500m);
+        Assert.NotEqual(cajaAdmin.Id, cajaCajero.Id);
+        Assert.Equal(HttpStatusCode.Created,
+            (await comoCajero.VenderAsync(cajaCajero.Id, null, [(producto.Id, 2m)], [("Efectivo", 200m)])).StatusCode);
+
+        // El administrador ve las dos cajas abiertas, con su dueño y lo vendido
+        var abiertas = (await a.Http.GetFromJsonAsync<List<CajaAbiertaDto>>("/api/cajas/abiertas", ApiTestHelpers.Json))!;
+        Assert.Equal(2, abiertas.Count);
+        var delCajero = abiertas.Single(c => c.Sesion.Id == cajaCajero.Id);
+        Assert.Equal("Usuario cajero1", delCajero.Usuario);
+        Assert.Equal((1, 200m), (delCajero.CantidadVentas, delCajero.TotalVendido));
+
+        // El cajero cierra la suya con arqueo (antes no podía: ahora cada uno rinde su caja)
+        var cierreCajero = await cajero.PostAsJsonAsync($"/api/cajas/sesiones/{cajaCajero.Id}/cierre", new { montoCierreReal = 690m });
+        Assert.Equal(HttpStatusCode.OK, cierreCajero.StatusCode);
+        var arqueo = (await cierreCajero.Content.ReadFromJsonAsync<ResumenSesionDto>(ApiTestHelpers.Json))!;
+        Assert.Equal((700m, -10m), (arqueo.EfectivoEsperado, arqueo.DiferenciaArqueo));
+
+        // Vuelve a abrir otra; un supervisor (con "Supervisar cajas") puede cerrarla aunque no sea suya
+        var otraDelCajero = await comoCajero.AbrirCajaAsync(0m);
         using var supervisor = await LoginComoAsync(a, "super1", RolUsuario.Supervisor);
         Assert.Equal(HttpStatusCode.Forbidden, (await supervisor.GetAsync("/api/usuarios")).StatusCode);
-        var cierre = await supervisor.PostAsJsonAsync($"/api/cajas/sesiones/{sesion.Id}/cierre", new { montoCierreReal = 100m });
-        Assert.Equal(HttpStatusCode.OK, cierre.StatusCode);
+        Assert.Equal(HttpStatusCode.OK,
+            (await supervisor.PostAsJsonAsync($"/api/cajas/sesiones/{otraDelCajero.Id}/cierre", new { montoCierreReal = 0m })).StatusCode);
+
+        // La del administrador sigue abierta y es la única
+        var quedan = (await a.Http.GetFromJsonAsync<List<CajaAbiertaDto>>("/api/cajas/abiertas", ApiTestHelpers.Json))!;
+        Assert.Equal(cajaAdmin.Id, Assert.Single(quedan).Sesion.Id);
     }
 
     // ---------- Helpers ----------

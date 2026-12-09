@@ -46,7 +46,7 @@ public sealed class RegistroAbiertoTests(PosVentasApiFactory factory)
 
         // Entra directo y opera; también puede volver a ingresar con su usuario
         using var nuevo = factory.CrearClienteConToken(auth.AccessToken);
-        Assert.Equal(HttpStatusCode.OK, (await nuevo.GetAsync("/api/cajas")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await nuevo.GetAsync("/api/cajas/mi-caja")).StatusCode);
         var login = await anonimo.PostAsJsonAsync("/api/auth/login", new { comercio = slug, username = "admin", password = "Clave-Segura-2026" });
         Assert.Equal(HttpStatusCode.OK, login.StatusCode);
 

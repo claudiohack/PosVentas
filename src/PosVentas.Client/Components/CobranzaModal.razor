@@ -12,7 +12,7 @@
     }
     else if (sesiones.Count == 0)
     {
-        <p>No hay ninguna caja abierta. <a href="caja">Abrí una caja</a> para registrar cobros.</p>
+        <p>No tenés tu caja abierta. <a href="caja">Abrí tu caja</a> para registrar cobros.</p>
         <div class="acciones"><button class="btn-secundario" @onclick="CancelarAsync">Cerrar</button></div>
     }
     else
@@ -40,22 +40,7 @@
                 <p><strong>@Cliente.RazonSocial</strong> · saldo @Pesos(Cliente.SaldoActual)</p>
             }
 
-            @if (sesiones.Count > 1)
-            {
-                <label>
-                    Caja donde ingresa el dinero
-                    <select @bind="sesionId">
-                        @foreach (var s in sesiones)
-                        {
-                            <option value="@s.Id">@s.Caja</option>
-                        }
-                    </select>
-                </label>
-            }
-            else
-            {
-                <p>Ingresa en: <strong>@sesiones[0].Caja</strong></p>
-            }
+            <p>Ingresa en <strong>tu caja</strong>.</p>
 
             <label>
                 Medio de pago
@@ -116,8 +101,7 @@
     {
         try
         {
-            var cajas = await Api.ObtenerCajasAsync();
-            sesiones = cajas.Where(c => c.SesionActiva is not null).Select(c => c.SesionActiva!).ToList();
+            sesiones = await Api.ObtenerMiCajaAbiertaAsync();
             sesionId = sesiones.FirstOrDefault()?.Id ?? Guid.Empty;
 
             if (Cliente is null)

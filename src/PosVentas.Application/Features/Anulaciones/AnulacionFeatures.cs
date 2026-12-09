@@ -73,7 +73,7 @@ public sealed class AnularVentaCommandHandler(
         var ids = venta.Detalles.Select(d => d.ProductoId).Distinct().ToList();
         var productos = await db.Productos.Where(p => ids.Contains(p.Id)).ToDictionaryAsync(p => p.Id, ct);
 
-        var sesion = await ResolverSesionAsync(venta, request.CajaSesionId, ct);
+        var sesion = await ResolverSesionAsync(venta, request.CajaSesionId, usuarioId, ct);
         var efectivoDisponible = sesion is null
             ? 0m
             : sesion.MontoApertura + await ResumenSesionBuilder.TotalEfectivoAsync(db, sesion.Id, ct);
@@ -107,23 +107,16 @@ public sealed class AnularVentaCommandHandler(
         return await AnulacionMapper.ObtenerAsync(db, venta.Id, ct);
     }
 
-    private async Task<CajaSesion?> ResolverSesionAsync(Venta venta, Guid? indicada, CancellationToken ct)
+    /// <summary>
+    /// Caja por usuario: el dinero se devuelve desde la caja propia y abierta de quien anula. Sin caja abierta,
+    /// null (el dominio la exige solo si hay dinero para devolver).
+    /// </summary>
+    private async Task<CajaSesion?> ResolverSesionAsync(Venta venta, Guid? indicada, Guid usuarioId, CancellationToken ct)
     {
         if (indicada is { } id)
-            return await db.CajaSesiones.SingleOrDefaultAsync(s => s.Id == id, ct)
-                ?? throw new NotFoundException("Sesión de caja", id);
+            return await AccesoCaja.PropiaAbiertaAsync(db, id, usuarioId, ct);
 
-        var original = await db.CajaSesiones.SingleAsync(s => s.Id == venta.CajaSesionId, ct);
-        if (original.EnCurso)
-            return original;
-
-        var abiertas = await db.CajaSesiones.Where(s => s.EnCurso).Take(2).ToListAsync(ct);
-        return abiertas.Count switch
-        {
-            0 => null, // el dominio exige caja abierta solo si hay dinero para devolver
-            1 => abiertas[0],
-            _ => throw new DomainException("Hay más de una caja abierta: indicá desde cuál se devuelve el dinero.")
-        };
+        return await AccesoCaja.PropiaAbiertaOVaciaAsync(db, usuarioId, ct);
     }
 }
 

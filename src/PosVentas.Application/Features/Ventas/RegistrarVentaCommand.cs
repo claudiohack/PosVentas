@@ -81,8 +81,8 @@ public sealed class RegistrarVentaCommandHandler(
         var usuarioId = await UsuarioOperador.ObtenerActivoAsync(db, usuarioActual, cancellationToken);
 
         // Todas las lecturas pasan por el filtro global: datos de otro comercio no existen (404).
-        var sesion = await db.CajaSesiones.SingleOrDefaultAsync(s => s.Id == request.CajaSesionId, cancellationToken)
-            ?? throw new NotFoundException("Sesión de caja", request.CajaSesionId);
+        // Caja por usuario: solo se vende desde la caja propia y abierta.
+        var sesion = await AccesoCaja.PropiaAbiertaAsync(db, request.CajaSesionId, usuarioId, cancellationToken);
 
         var cliente = request.ClienteId is { } clienteId
             ? await db.Clientes.SingleOrDefaultAsync(c => c.Id == clienteId && c.EstaActivo, cancellationToken)

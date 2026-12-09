@@ -185,8 +185,7 @@ public sealed class RegistrarCobranzaCommandHandler(IApplicationDbContext db, IC
         // Cliente y caja de otro comercio no son visibles por el filtro global → 404
         var cliente = await db.Clientes.SingleOrDefaultAsync(c => c.Id == request.ClienteId, cancellationToken)
             ?? throw new NotFoundException(nameof(Cliente), request.ClienteId);
-        var sesion = await db.CajaSesiones.SingleOrDefaultAsync(s => s.Id == request.CajaSesionId, cancellationToken)
-            ?? throw new NotFoundException("Sesión de caja", request.CajaSesionId);
+        var sesion = await Cajas.AccesoCaja.PropiaAbiertaAsync(db, request.CajaSesionId, usuarioId, cancellationToken);
 
         var (recibo, abono, ingresoCaja) = ReciboCobranza.Registrar(
             cliente, sesion, usuarioId, request.Medio, request.Monto, request.Observaciones);

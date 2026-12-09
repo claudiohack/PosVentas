@@ -47,29 +47,14 @@
 else if (sesionesAbiertas.Count == 0)
 {
     <section class="tarjeta">
-        <p>No hay ninguna caja abierta. <a href="caja">Abrí una caja</a> para empezar a vender.</p>
+        <p>No tenés tu caja abierta. <a href="caja">Abrí tu caja</a> para empezar a vender.</p>
     </section>
 }
 else
 {
     <div class="pos">
         <section class="tarjeta">
-            @if (sesionesAbiertas.Count > 1)
-            {
-                <label>
-                    Caja
-                    <select @bind="sesionId">
-                        @foreach (var s in sesionesAbiertas)
-                        {
-                            <option value="@s.Id">@s.Caja</option>
-                        }
-                    </select>
-                </label>
-            }
-            else
-            {
-                <p class="caja-activa">Caja: <strong>@sesionesAbiertas[0].Caja</strong></p>
-            }
+            <p class="caja-activa">Tu caja: abierta desde el <strong>@sesionesAbiertas[0].FechaAperturaUtc.ToLocalTime().ToString("dd/MM HH:mm")</strong></p>
 
             <CampoBusqueda @ref="campoBusqueda" @bind-Valor="buscar" OnBuscar="BuscarAsync" Placeholder="Nombre, SKU o código de barras" Etiqueta="Buscar producto" />
 
@@ -281,8 +266,7 @@ else
 
         await EjecutarAsync(async () =>
         {
-            var cajas = await Api.ObtenerCajasAsync();
-            sesionesAbiertas = cajas.Where(c => c.SesionActiva is not null).Select(c => c.SesionActiva!).ToList();
+            sesionesAbiertas = await Api.ObtenerMiCajaAbiertaAsync();
             sesionId = sesionesAbiertas.FirstOrDefault()?.Id ?? Guid.Empty;
             await CargarClientesAsync();
             await CargarFavoritosAsync();

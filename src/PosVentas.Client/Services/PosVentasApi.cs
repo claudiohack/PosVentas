@@ -243,11 +243,18 @@ public sealed class PosVentasApi(HttpClient http, SesionService sesion)
 
     // ---------- Caja ----------
 
-    public Task<List<CajaDto>> ObtenerCajasAsync(CancellationToken ct = default) =>
-        EnviarAsync<List<CajaDto>>(HttpMethod.Get, "api/cajas", null, ct);
+    public Task<MiCajaDto> ObtenerMiCajaAsync(CancellationToken ct = default) =>
+        EnviarAsync<MiCajaDto>(HttpMethod.Get, "api/cajas/mi-caja", null, ct);
 
-    public Task<SesionCajaDto> AbrirCajaAsync(Guid cajaId, decimal montoApertura, CancellationToken ct = default) =>
-        EnviarAsync<SesionCajaDto>(HttpMethod.Post, $"api/cajas/{cajaId}/apertura", new { montoApertura }, ct);
+    /// <summary>Mi caja abierta como lista (vacía o con un elemento), para las pantallas que operan con caja.</summary>
+    public async Task<List<SesionCajaDto>> ObtenerMiCajaAbiertaAsync(CancellationToken ct = default) =>
+        (await ObtenerMiCajaAsync(ct)).Sesion is { } s ? [s] : [];
+
+    public Task<List<CajaAbiertaDto>> ObtenerCajasAbiertasAsync(CancellationToken ct = default) =>
+        EnviarAsync<List<CajaAbiertaDto>>(HttpMethod.Get, "api/cajas/abiertas", null, ct);
+
+    public Task<SesionCajaDto> AbrirCajaAsync(decimal montoApertura, CancellationToken ct = default) =>
+        EnviarAsync<SesionCajaDto>(HttpMethod.Post, "api/cajas/apertura", new { montoApertura }, ct);
 
     public Task<ResumenSesionDto> ObtenerResumenAsync(Guid sesionId, CancellationToken ct = default) =>
         EnviarAsync<ResumenSesionDto>(HttpMethod.Get, $"api/cajas/sesiones/{sesionId}/resumen", null, ct);
@@ -323,6 +330,9 @@ public sealed class PosVentasApi(HttpClient http, SesionService sesion)
 
     public Task<ReporteCierresCajaDto> ObtenerReporteCajasAsync(DateOnly desde, DateOnly hasta, CancellationToken ct = default) =>
         EnviarAsync<ReporteCierresCajaDto>(HttpMethod.Get, $"api/reportes/cajas?{Periodo(desde, hasta)}", null, ct);
+
+    public Task<ReporteVentasPorUsuarioDto> ObtenerReporteUsuariosAsync(DateOnly desde, DateOnly hasta, CancellationToken ct = default) =>
+        EnviarAsync<ReporteVentasPorUsuarioDto>(HttpMethod.Get, $"api/reportes/usuarios?{Periodo(desde, hasta)}", null, ct);
 
     // ---------- Configuración fiscal (solo administradores) ----------
 
