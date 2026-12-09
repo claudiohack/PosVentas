@@ -1,0 +1,47 @@
+@page "/baja"
+@inject SesionService Sesion
+
+<PageTitle>Botón de baja · PosVentas</PageTitle>
+
+@* Res. 316/2018 de la Secretaría de Comercio Interior: la baja tiene que poder pedirse por el mismo medio que el alta,
+   sin trámites. Funciona con o sin sesión iniciada. *@
+<DocumentoLegal Titulo="Botón de baja" Norma="Resolución 316/2018 de la Secretaría de Comercio Interior.">
+    <p>Podés dar de baja tu suscripción a PosVentas <strong>en cualquier momento, sin costo y sin explicar el motivo.</strong></p>
+
+    <h2>Si sos el Administrador y podés entrar</h2>
+    <p>
+        Andá a <strong>Mi suscripción → Cancelar débito automático</strong>. La baja es inmediata.
+        @if (Sesion.EstaAutenticado && Sesion.EsAdministrador)
+        {
+            <a href="suscripcion">Ir a Mi suscripción</a>
+        }
+    </p>
+
+    <h2>Si no podés entrar, o preferís pedirlo</h2>
+    <p>
+        Escribinos con el nombre de tu comercio (el identificador que usás para ingresar) y el email con el que lo
+        registraste. No necesitás iniciar sesión.
+    </p>
+    <div class="acciones-legales">
+        <a class="btn-primario ancho-auto" href="@MailtoBaja">Pedir la baja por correo</a>
+        <a class="btn-secundario" href="@WhatsAppBaja" target="_blank" rel="noopener">Por WhatsApp</a>
+    </div>
+    <ul>
+        <li>Dentro de las 24 horas te enviamos la <strong>constancia de la baja con un código de identificación</strong>.</li>
+        <li>No se hacen más cobros. Conservás el plan hasta el final del período ya pagado.</li>
+        <li>Después la cuenta queda en solo lectura durante @DatosLegales.DiasConservacionTrasBaja días y luego se borran
+            los datos. Antes podés pedirnos una copia sin costo.</li>
+        <li>Si contrataste hace @DatosLegales.DiasArrepentimiento días o menos, también podés pedir el
+            <strong>reintegro total</strong> con el <a href="arrepentimiento">Botón de arrepentimiento</a>.</li>
+    </ul>
+</DocumentoLegal>
+
+@code {
+    private string Comercio => Sesion.EstaAutenticado ? Sesion.Actual!.Comercio : "";
+
+    private string MailtoBaja => DatosLegales.Mailto("Baja de la suscripción a PosVentas",
+        $"Hola, quiero dar de baja la suscripción a PosVentas.\n\nComercio (nombre o identificador para ingresar): {Comercio}\nEmail con el que lo registré: \n");
+
+    private string WhatsAppBaja => DatosLegales.WhatsApp(
+        $"Hola, quiero dar de baja la suscripción a PosVentas. Comercio: {Comercio}");
+}

@@ -1,0 +1,38 @@
+@* Marco común de las páginas legales (Términos, Privacidad, Baja, Arrepentimiento). Son públicas: se ven igual
+   con o sin sesión iniciada. *@
+@using PosVentas.Client.Legal
+@inject SesionService Sesion
+
+<article class="tarjeta documento-legal">
+    <h1>@Titulo</h1>
+    @if (!string.IsNullOrEmpty(Norma))
+    {
+        <p class="documento-legal-norma">@Norma</p>
+    }
+    else
+    {
+        <p class="documento-legal-norma">Vigente desde el @DatosLegales.Vigencia.ToString("d 'de' MMMM 'de' yyyy", Cultura).</p>
+    }
+
+    @ChildContent
+
+    <footer class="documento-legal-pie">
+        <p>Responsable: @DatosLegales.Titular · CUIT @DatosLegales.Cuit · @DatosLegales.Domicilio.</p>
+        @if (Sesion.EstaAutenticado)
+        {
+            @* Sin sesión ya están en el pie de la pantalla pública *@
+            <EnlacesLegales />
+        }
+    </footer>
+</article>
+
+@code {
+    private static readonly System.Globalization.CultureInfo Cultura = System.Globalization.CultureInfo.GetCultureInfo("es-AR");
+
+    [Parameter, EditorRequired] public string Titulo { get; set; } = string.Empty;
+
+    /// <summary>Norma que la origina (botones de baja y arrepentimiento), en lugar de la fecha de vigencia.</summary>
+    [Parameter] public string? Norma { get; set; }
+
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}
