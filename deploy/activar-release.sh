@@ -4,19 +4,55 @@
 # reinicia la API y verifica la API (/health) y el cliente (Nginx). Si algo falla, vuelve al release anterior.
 # Los secretos NO pasan por acá: la API los lee de /etc/posventas/posventas.env (root 600) vía systemd.
 # Basado en el despliegue probado de ContratistaSaaS.
+#
+# Queda instalado como /usr/local/sbin/posventas-activar-release. Después de volver A MANO a otro release,
+# regenerar la CSP (si no, el cliente no carga): posventas-activar-release --csp
 set -euo pipefail
 
-RELEASE_ID="$1"
-PAQUETE="$2"
-HOST_PUBLICO="$3"   # AllowedHosts rechaza (400) las peticiones con otro Host
 BASE=/var/www/posventas
 SERVICIO=posventas-api
 ARCHIVO_ENTORNO=/etc/posventas/posventas.env
 PUERTO_API=5100
 ESPERA_MAXIMA_SEGUNDOS=120
 RELEASES_A_CONSERVAR=3
+ARCHIVO_CSP=/etc/nginx/snippets/posventas-csp.conf
+INSTALADO=/usr/local/sbin/posventas-activar-release
 
 fallar() { echo "ERROR: $*" >&2; exit 1; }
+
+# Content-Security-Policy para el cliente de un release. Los scripts en línea de index.html (el importmap que
+# genera la compilación y la ayuda de descargas) se permiten por su hash SHA-256, que cambia con cada compilación:
+# por eso se regenera al activar (y al volver atrás). Blazor WebAssembly necesita 'wasm-unsafe-eval'; los estilos
+# en línea (style="width: ..%") necesitan 'unsafe-inline' en style-src. Mercado Pago es una navegación de página
+# completa (no la limita la CSP) y el QR de ARCA es una imagen data:.
+# Para probar sin bloquear nada: CSP_CABECERA=Content-Security-Policy-Report-Only.
+escribir_csp() {
+    local hashes
+    hashes="$(python3 - "$1/wwwroot/index.html" <<'PY'
+import base64, hashlib, re, sys
+html = open(sys.argv[1], encoding="utf-8").read()
+for m in re.finditer(r"<script(?![^>]*\bsrc=)[^>]*>(.*?)</script>", html, re.S):
+    print("'sha256-%s'" % base64.b64encode(hashlib.sha256(m.group(1).encode("utf-8")).digest()).decode(), end=" ")
+PY
+)" || fallar "No se pudieron calcular los hashes de la CSP."
+    # static.cloudflareinsights.com / cloudflareinsights.com: Cloudflare Web Analytics, que el proxy inyecta en la página.
+    local politica="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' ${hashes% } https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://cloudflareinsights.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+    printf '# Generado por activar-release.sh (%s) para %s. No editar a mano.\nadd_header %s "%s" always;\n' \
+        "$(date -u +%FT%TZ)" "$(basename "$1")" "${CSP_CABECERA:-Content-Security-Policy}" "$politica" > "$ARCHIVO_CSP.nuevo"
+    mv -f "$ARCHIVO_CSP.nuevo" "$ARCHIVO_CSP"
+    if nginx -t -q 2>/dev/null; then systemctl reload nginx; else fallar "nginx -t falló con la CSP nueva ($ARCHIVO_CSP)."; fi
+}
+
+# Solo regenerar la CSP del release activo (o del indicado), sin reiniciar nada
+if [ "${1:-}" = "--csp" ]; then
+    escribir_csp "$(readlink -f "${2:-$BASE/current}")"
+    echo "CSP regenerada para $(readlink -f "${2:-$BASE/current}")."
+    exit 0
+fi
+
+RELEASE_ID="$1"
+PAQUETE="$2"
+HOST_PUBLICO="$3"   # AllowedHosts rechaza (400) las peticiones con otro Host
 
 [ -f "$ARCHIVO_ENTORNO" ] || fallar "No existe $ARCHIVO_ENTORNO con los secretos."
 [ "$(stat -c '%a %U' "$ARCHIVO_ENTORNO")" = "600 root" ] || fallar "$ARCHIVO_ENTORNO debe tener permisos 600 y dueño root."
@@ -34,9 +70,13 @@ chmod -R u=rwX,go=rX "$DESTINO"
 
 ANTERIOR="$(readlink -f "$BASE/current" 2>/dev/null || true)"
 
+# Esta misma versión del script queda instalada para regenerar la CSP a mano (--csp)
+install -m 755 "$0" "$INSTALADO"
+
 activar() {
     ln -sfn "$1" "$BASE/current.nuevo"
     mv -T "$BASE/current.nuevo" "$BASE/current"
+    escribir_csp "$1"
     systemctl restart "$SERVICIO"
 }
 

@@ -42,6 +42,8 @@ Navegador ──https──> Cloudflare (proxy, modo SSL Full strict)
 | Secretos (root 600, nunca en el repo) | `/etc/posventas/posventas.env` |
 | Claves de Data Protection (cifran certificados ARCA) | `/var/lib/posventas/keys` — **no borrar** |
 | Nginx | `/etc/nginx/sites-available/posventas` (copia en `deploy/servidor/`) |
+| Cabeceras de seguridad (HSTS, CSP, frame, referrer) | `/etc/nginx/snippets/posventas-seguridad.conf`; la CSP (`posventas-csp.conf`) la genera cada despliegue |
+| fail2ban (bloqueo incremental, hasta 1 semana) | `/etc/fail2ban/jail.local` (copia en `deploy/servidor/fail2ban-jail.local`) |
 | Certificado | `/etc/letsencrypt/live/pos.hstech.com.ar/` |
 | SQL Server 2025 Express | base `PosVentasSaaS`, login `posventas_app` (db_owner); puerto 1433 cerrado |
 | Contraseña del admin de HS Tech (`hs-admin`) | `/root/.posventas-plataforma` |
@@ -50,7 +52,8 @@ Navegador ──https──> Cloudflare (proxy, modo SSL Full strict)
 y script de Cloudflare. Si se cambia algo en el servidor, actualizar también la copia.
 
 Volver a mano al release anterior: `ls -1dt /var/www/posventas/releases/*/`, apuntar `current` al elegido
-(`ln -sfn <dir> /var/www/posventas/current`) y `systemctl restart posventas-api`.
+(`ln -sfn <dir> /var/www/posventas/current`), **regenerar la CSP** con `posventas-activar-release --csp`
+(cada compilación tiene otros hashes: sin esto el cliente no carga) y `systemctl restart posventas-api`.
 
 Si se pierde el acceso SSH: **Web Console** del Droplet en el panel de DigitalOcean.
 
