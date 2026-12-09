@@ -188,7 +188,7 @@ public sealed class ConfirmarRegistroCommandHandler(
 
 // ---------- Plantillas de correo (HTML simple + texto plano) ----------
 
-internal static class PlantillasCorreo
+internal static partial class PlantillasCorreo
 {
     private static string H(string s) => WebUtility.HtmlEncode(s);
 

@@ -32,6 +32,8 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentTenantService, CurrentTenantService>();
 builder.Services.AddScoped<SesionActual>(); // rol y permisos del request, cargados de la base por ValidacionSesionMiddleware
 builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
+builder.Services.AddOptions<AvisosSuscripcionOptions>().Bind(builder.Configuration.GetSection(AvisosSuscripcionOptions.SectionName));
+builder.Services.AddHostedService<AvisosSuscripcionWorker>(); // mails de fin de la prueba gratuita
 
 // ---------- Errores en formato ProblemDetails ----------
 builder.Services.AddProblemDetails();
