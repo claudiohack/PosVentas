@@ -1,0 +1,69 @@
+# Encendido del cobro con Mercado Pago — 1/1/2027
+
+Guía para encender el cobro con Mercado Pago en PosVentas. Todo lo que se puede hacer antes ya está hecho.
+
+## Antes del 1/1 (en diciembre, si Mercado Pago lo permite)
+
+### 1. Crear la aplicación de producción en Mercado Pago
+
+Se hace con la **cuenta real de HS Tech**, no con los usuarios de prueba. Los nombres de los menús pueden cambiar un poco.
+
+1. Entrá a <https://www.mercadopago.com.ar/developers/panel/app> con la cuenta de HS Tech.
+2. **Crear aplicación** y completá así:
+   - Nombre: `PosVentas`.
+   - Tipo de solución: **Pagos online**.
+   - ¿Plataforma de e-commerce?: **No**.
+   - Producto: **Suscripciones**.
+3. Dentro de la aplicación: **Credenciales de producción → Activar credenciales**.
+   - Rubro: software / servicios.
+   - Sitio web: `https://hstech.com.ar`.
+   - Aceptá los términos.
+
+   Si pide datos fiscales que todavía no tenés por el monotributo, dejalo para el 1/1.
+4. Anotá dónde está el **Access Token de producción** (empieza con `APP_USR-`). **No lo copies a ningún archivo ni chat**: se pega directo en el script del paso 3.
+
+### 2. Configurar el webhook de producción
+
+1. En la aplicación: **Webhooks → Configurar notificaciones**.
+2. Elegí **Modo productivo** (no "Modo de prueba").
+3. URL: `https://pos.hstech.com.ar/api/webhooks/mercadopago`
+4. Eventos: marcá **Planes y suscripciones**.
+5. **Guardar**. Después tocá **Revelar** en **Clave secreta**: es la "clave secreta del webhook" que pide el script.
+
+### 3. Cargar las credenciales (el cobro queda APAGADO)
+
+Desde la PC, en la carpeta del proyecto:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File deploy\mercadopago.ps1 cargar
+```
+
+1. El script pide el token y la clave sin mostrarlos. Pegás cada uno y das Enter.
+2. Tiene que decir **"cuenta real"**. Si dice "USUARIO DE PRUEBA", pegaste el token equivocado.
+3. Termina con `COBRO CON MERCADO PAGO: APAGADO`. Los comercios siguen viendo el aviso de enero.
+
+## El 1/1: pasos mínimos
+
+1. Si no se pudo antes, hacé los pasos 1 a 3.
+2. Encendé el cobro:
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File deploy\mercadopago.ps1 encender
+   ```
+   Escribí `SI`. Tiene que terminar con `COBRO CON MERCADO PAGO: ENCENDIDO`.
+3. **Prueba de cobro real:**
+   1. Entrá a PosVentas con un comercio propio, como Administrador. Si la pantalla no muestra los botones nuevos, recargala con Ctrl+F5.
+   2. Andá a **Mi suscripción**: tienen que aparecer el campo de email y los botones **Suscribirme**.
+   3. Suscribite al **plan más barato** con tu tarjeta real y autorizá en Mercado Pago.
+   4. Al volver, en unos minutos tiene que figurar **Débito automático: Activo**, un **pago** "Mercado Pago" en la lista y el vencimiento corrido un mes.
+   5. **Cancelá el débito** desde la app (Cancelar débito automático) y, si querés, reembolsá el cobro desde el panel de Mercado Pago.
+4. Avisale a hs-tech-91 que el cobro quedó encendido.
+
+## Si algo sale mal
+
+```powershell
+powershell -ExecutionPolicy Bypass -File deploy\mercadopago.ps1 apagar
+```
+
+Vuelve todo como estaba: cobro apagado y aviso de enero visible. Cada cambio deja una copia `posventas.env.bak-<fecha>` en el servidor.
+
+Para ver cómo está todo, sin cambiar nada: `deploy\mercadopago.ps1 estado`.
