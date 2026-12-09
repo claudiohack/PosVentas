@@ -56,7 +56,7 @@ powershell -ExecutionPolicy Bypass -File deploy\mercadopago.ps1 cargar
    3. Suscribite al **plan más barato** con tu tarjeta real y autorizá en Mercado Pago.
    4. Al volver, en unos minutos tiene que figurar **Débito automático: Activo**, un **pago** "Mercado Pago" en la lista y el vencimiento corrido un mes.
    5. **Cancelá el débito** desde la app (Cancelar débito automático) y, si querés, reembolsá el cobro desde el panel de Mercado Pago.
-4. Avisale a hs-tech-91 que el cobro quedó encendido.
+4. Avisale a hs-tech-a5 (el hub de HS Tech) que el cobro quedó encendido.
 
 ## Si algo sale mal
 
