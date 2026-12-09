@@ -1,0 +1,39 @@
+@page "/arrepentimiento"
+@inject SesionService Sesion
+
+<PageTitle>Botón de arrepentimiento · PosVentas</PageTitle>
+
+@* Res. 424/2020 de la Secretaría de Comercio Interior: acceso visible para revocar una contratación online
+   (art. 34 de la Ley 24.240). Funciona con o sin sesión iniciada. *@
+<DocumentoLegal Titulo="Botón de arrepentimiento" Norma="Resolución 424/2020 de la Secretaría de Comercio Interior.">
+    <p>
+        Si contrataste un plan de PosVentas, tenés derecho a arrepentirte dentro de los
+        <strong>@DatosLegales.DiasArrepentimiento (diez) días corridos</strong> desde la fecha de contratación, sin costo y
+        sin explicar el motivo (art. 34 de la Ley 24.240 de Defensa del Consumidor). Te reintegramos el
+        <strong>total abonado</strong> por el mismo medio de pago con el que pagaste.
+    </p>
+
+    <h2>Cómo pedirlo</h2>
+    <p>Escribinos con el nombre de tu comercio y el email con el que lo registraste. No necesitás iniciar sesión.</p>
+    <div class="acciones-legales">
+        <a class="btn-primario ancho-auto" href="@MailtoArrepentimiento">Pedir el arrepentimiento por correo</a>
+        <a class="btn-secundario" href="@WhatsAppArrepentimiento" target="_blank" rel="noopener">Por WhatsApp</a>
+    </div>
+    <ul>
+        <li>Dentro de las 24 horas te enviamos el <strong>código de identificación</strong> de tu solicitud.</li>
+        <li>Damos de baja la suscripción y gestionamos el reintegro total por Mercado Pago.</li>
+        <li>Pasados los @DatosLegales.DiasArrepentimiento días podés <strong>dar de baja</strong> la suscripción en
+            cualquier momento desde el <a href="baja">Botón de baja</a>: no se te vuelve a cobrar y conservás el plan hasta
+            el final del período pagado.</li>
+    </ul>
+</DocumentoLegal>
+
+@code {
+    private string Comercio => Sesion.EstaAutenticado ? Sesion.Actual!.Comercio : "";
+
+    private string MailtoArrepentimiento => DatosLegales.Mailto("Arrepentimiento de la contratación de PosVentas",
+        $"Hola, quiero ejercer mi derecho de arrepentimiento sobre la contratación de PosVentas.\n\nComercio (nombre o identificador para ingresar): {Comercio}\nEmail con el que lo registré: \nFecha aproximada de la contratación: \n");
+
+    private string WhatsAppArrepentimiento => DatosLegales.WhatsApp(
+        $"Hola, quiero ejercer el derecho de arrepentimiento de PosVentas. Comercio: {Comercio}");
+}

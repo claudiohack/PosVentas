@@ -1,0 +1,104 @@
+@page "/privacidad"
+
+<PageTitle>Política de privacidad · PosVentas</PageTitle>
+
+<DocumentoLegal Titulo="Política de privacidad">
+    <p>Esta política explica qué datos trata PosVentas, para qué, dónde se guardan y qué derechos tenés.</p>
+
+    <h2>Quién es el responsable</h2>
+    <p>
+        <strong>@DatosLegales.Titular</strong>, CUIT @DatosLegales.Cuit, @DatosLegales.Domicilio.
+        Contacto: <a href="mailto:@DatosLegales.Email">@DatosLegales.Email</a>.
+    </p>
+
+    <h2>1. Dos tipos de datos, dos roles</h2>
+    <ul>
+        <li><strong>Datos del comercio y de sus usuarios</strong> (nombre del comercio, CUIT, email, nombre y usuario de
+            cada persona, datos de la suscripción): HS Tech es el <strong>responsable</strong> del tratamiento.</li>
+        <li><strong>Datos que el comercio carga sobre sus clientes y proveedores</strong> (nombre, documento o CUIT,
+            domicilio, teléfono, email, compras, saldos de cuenta corriente): el <strong>comercio</strong> es el
+            responsable y HS Tech actúa como <strong>encargado del tratamiento</strong> (art. 25 de la Ley 25.326). Los usa
+            solo para prestar el servicio al comercio: no los usa para fines propios, no los vende ni los cede, y los borra
+            cuando termina la relación (punto 6).</li>
+    </ul>
+
+    <h2>2. Qué datos tratamos</h2>
+    <ul>
+        <li><strong>Registro:</strong> nombre del comercio, CUIT, nombre del Administrador, email y usuario.</li>
+        <li><strong>Operación:</strong> productos, precios, stock, ventas, caja, clientes, proveedores, cuentas corrientes
+            y comprobantes.</li>
+        <li><strong>Facturación electrónica:</strong> datos fiscales del comercio y su certificado digital de ARCA.</li>
+        <li><strong>Seguridad y auditoría:</strong> registros de acceso y de las acciones relevantes (quién anuló una
+            venta, quién cerró una caja, etc.), para protección del propio comercio.</li>
+        <li><strong>Pagos:</strong> los procesa Mercado Pago. HS Tech recibe el estado del cobro, nunca los datos de la
+            tarjeta.</li>
+    </ul>
+
+    <h2>3. Cómo los protegemos</h2>
+    <ul>
+        <li>Las contraseñas se guardan con un hash irreversible, nunca en texto.</li>
+        <li>El <strong>certificado de ARCA</strong> y su clave privada se guardan <strong>cifrados</strong>; solo se
+            descifran en el servidor en el momento de pedir el CAE.</li>
+        <li>Cada comercio ve únicamente sus propios datos: la separación entre comercios está en el corazón del sistema y
+            se verifica con pruebas automáticas.</li>
+        <li>Todo el tráfico viaja cifrado (HTTPS). El servidor tiene acceso restringido y monitoreo permanente.</li>
+    </ul>
+
+    <h2>4. Copias de seguridad</h2>
+    <p>
+        Todos los días se hace una copia de seguridad de la base de datos. Las copias están <strong>cifradas</strong>, se
+        guardan en el servidor hasta 14 días y una copia cifrada adicional se guarda <strong>fuera del servidor</strong>,
+        en equipos de HS Tech, hasta 30 días. Pasados esos plazos se borran solas.
+    </p>
+
+    <h2>5. Proveedores y dónde están los datos</h2>
+    <p>Para prestar el servicio usamos estos proveedores, que tratan la información según sus propias políticas:</p>
+    <ul>
+        <li><strong>DigitalOcean</strong> (Estados Unidos): servidor donde funciona la Plataforma y se guarda la base de
+            datos.</li>
+        <li><strong>Cloudflare</strong> (Estados Unidos): protección y entrega del sitio (el tráfico pasa por su red,
+            cifrado).</li>
+        <li><strong>Brevo</strong> (Unión Europea): envío de correos (confirmación de cuenta y avisos).</li>
+        <li><strong>Mercado Pago</strong> (Argentina): cobro de las suscripciones.</li>
+        <li><strong>ARCA</strong> (Argentina): los datos de cada comprobante se envían a ARCA para obtener el CAE, en
+            nombre del comercio.</li>
+    </ul>
+    <p>
+        Algunos de estos proveedores están fuera de la Argentina. Al usar la Plataforma aceptás esa transferencia
+        internacional, que se hace con proveedores que aplican medidas de seguridad adecuadas.
+    </p>
+
+    <h2>6. Cuánto tiempo guardamos los datos</h2>
+    <ul>
+        <li>Mientras el comercio tenga la cuenta vigente.</li>
+        <li>Al terminar (baja o falta de pago), la cuenta queda en solo lectura
+            <strong>@DatosLegales.DiasConservacionTrasBaja días</strong> y después se borran los datos del comercio,
+            incluidos los de sus clientes. Las copias de seguridad desaparecen en los plazos del punto 4.</li>
+        <li>Podemos conservar los datos mínimos de facturación de la suscripción (comercio, CUIT, pagos) el tiempo que
+            exija la ley.</li>
+    </ul>
+
+    <h2>7. Cookies y almacenamiento</h2>
+    <p>
+        PosVentas no usa cookies publicitarias. Guarda en tu navegador solo lo necesario para funcionar: la sesión iniciada
+        y el último comercio con el que ingresaste. Cloudflare puede medir visitas en forma agregada y anónima.
+    </p>
+
+    <h2>8. Tus derechos</h2>
+    <p>
+        Podés pedir <strong>acceso, rectificación, actualización o supresión</strong> de tus datos escribiendo a
+        <a href="mailto:@DatosLegales.Email">@DatosLegales.Email</a> (Ley 25.326). Respondemos el acceso dentro de los 10
+        días corridos y la rectificación o supresión dentro de los 5 días hábiles. Si sos cliente de un comercio que usa
+        PosVentas, tu pedido lo atiende ese comercio; si nos escribís, se lo derivamos.
+    </p>
+    <p>
+        La <strong>Agencia de Acceso a la Información Pública</strong>, órgano de control de la Ley 25.326, atiende las
+        denuncias y reclamos por incumplimiento de las normas de protección de datos personales.
+    </p>
+
+    <h2>9. Cambios en esta política</h2>
+    <p>
+        Si cambiamos algo relevante te avisaremos por correo antes de que entre en vigencia. La versión vigente y su fecha
+        se publican siempre en esta página.
+    </p>
+</DocumentoLegal>

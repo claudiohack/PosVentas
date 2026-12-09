@@ -66,6 +66,11 @@
                 <p class="error" role="alert">@error</p>
             }
 
+            <p class="ayuda aceptacion-legal">
+                Al crear la cuenta aceptás los <a href="terminos" target="_blank">Términos y condiciones</a> y la
+                <a href="privacidad" target="_blank">Política de privacidad</a>.
+            </p>
+
             <button type="submit" class="btn-primario" disabled="@enviando">
                 @(enviando ? "Enviando…" : f.ConInvitacion ? "Crear comercio" : "Crear mi cuenta")
             </button>

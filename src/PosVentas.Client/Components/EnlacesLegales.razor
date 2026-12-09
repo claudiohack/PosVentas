@@ -1,0 +1,12 @@
+@* Enlaces a las páginas legales. El Botón de baja (Res. 316/2018) y el de arrepentimiento (Res. 424/2020) tienen
+   que estar a la vista desde la entrada del sitio: van en el pie de las pantallas públicas y en Mi suscripción. *@
+<nav class="enlaces-legales @Clase" aria-label="Información legal">
+    <a href="terminos">Términos y condiciones</a>
+    <a href="privacidad">Privacidad</a>
+    <a href="baja">Botón de baja</a>
+    <a href="arrepentimiento">Botón de arrepentimiento</a>
+</nav>
+
+@code {
+    [Parameter] public string? Clase { get; set; }
+}
