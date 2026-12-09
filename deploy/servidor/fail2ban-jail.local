@@ -1,0 +1,17 @@
+[DEFAULT]
+# /etc/fail2ban/jail.local del servidor de PosVentas.
+# 5 intentos fallidos en 10 minutos = 1 hora bloqueado la primera vez.
+bantime  = 1h
+findtime = 10m
+maxretry = 5
+backend  = systemd
+
+# Reincidentes: cada nuevo bloqueo de la misma IP dura el doble (1 h, 2 h, 4 h...), hasta 1 semana.
+# fail2ban recuerda los bloqueos en su base (/var/lib/fail2ban), también después de reiniciar.
+# (fórmula y factor por defecto de fail2ban: bantime * 2^bloqueos_anteriores)
+bantime.increment = true
+bantime.maxtime   = 1w
+
+[sshd]
+enabled = true
+port    = 22,2222

@@ -53,10 +53,16 @@ powershell -ExecutionPolicy Bypass -File deploy\mercadopago.ps1 cargar
 3. **Prueba de cobro real:**
    1. Entrá a PosVentas con un comercio propio, como Administrador. Si la pantalla no muestra los botones nuevos, recargala con Ctrl+F5.
    2. Andá a **Mi suscripción**: tienen que aparecer el campo de email y los botones **Suscribirme**.
-   3. Suscribite al **plan más barato** con tu tarjeta real y autorizá en Mercado Pago.
-   4. Al volver, en unos minutos tiene que figurar **Débito automático: Activo**, un **pago** "Mercado Pago" en la lista y el vencimiento corrido un mes.
-   5. **Cancelá el débito** desde la app (Cancelar débito automático) y, si querés, reembolsá el cobro desde el panel de Mercado Pago.
-4. Avisale a hs-tech-91 que el cobro quedó encendido.
+   3. **Antes de pagar, comprobá que la CSP no bloquee la salida a Mercado Pago:** abrí la consola del navegador
+      (F12 → Consola) y tocá **Suscribirme**. Tiene que abrirse la página de Mercado Pago, y en la consola no
+      tiene que aparecer ningún error que diga *Content Security Policy*. Si aparece y no abre Mercado Pago,
+      volvé con `mercadopago.ps1 apagar` y avisá: en el servidor se prueba la CSP sin bloquear nada con
+      `CSP_CABECERA=Content-Security-Policy-Report-Only posventas-activar-release --csp` y se corrige
+      `escribir_csp` en `deploy/activar-release.sh`.
+   4. Suscribite al **plan más barato** con tu tarjeta real y autorizá en Mercado Pago.
+   5. Al volver, en unos minutos tiene que figurar **Débito automático: Activo**, un **pago** "Mercado Pago" en la lista y el vencimiento corrido un mes.
+   6. **Cancelá el débito** desde la app (Cancelar débito automático) y, si querés, reembolsá el cobro desde el panel de Mercado Pago.
+4. Avisale a hs-tech-a5 (el hub de HS Tech) que el cobro quedó encendido.
 
 ## Si algo sale mal
 
