@@ -16,6 +16,9 @@ public sealed partial class EmailSenderFalso : IEmailSender
     /// <summary>Si es true, el próximo envío falla (Brevo caído).</summary>
     public bool FallarProximo { get; set; }
 
+    /// <summary>Si tiene un destino, el próximo envío a ese destino falla (sin afectar los de otros tests).</summary>
+    public string? FallarProximoPara { get; set; }
+
     public IReadOnlyList<Mail> Enviados => [.. _enviados];
 
     public IReadOnlyList<Mail> Para(string destino) =>
@@ -27,6 +30,11 @@ public sealed partial class EmailSenderFalso : IEmailSender
         {
             FallarProximo = false;
             throw new HttpRequestException("Brevo simulado caído.");
+        }
+        if (FallarProximoPara is { } falla && string.Equals(falla, destino, StringComparison.OrdinalIgnoreCase))
+        {
+            FallarProximoPara = null;
+            throw new HttpRequestException("Brevo simulado caído para este destino.");
         }
         _enviados.Enqueue(new Mail(destino, asunto, html, texto));
         return Task.CompletedTask;

@@ -15,6 +15,9 @@ public sealed class Suscripcion : Entity<Guid>
     public const int DiasGracia = 7;
     public const int MesesMaximosPorPago = 24;
 
+    /// <summary>Días que se conservan los datos en solo lectura después de la baja (Términos y Privacidad).</summary>
+    public const int DiasConservacionDatos = 90;
+
     public Guid ComercioId { get; private set; }
     public Guid PlanId { get; private set; }
     public Plan? Plan { get; private set; }
@@ -33,6 +36,15 @@ public sealed class Suscripcion : Entity<Guid>
     public EstadoDebitoAutomatico? DebitoAutomatico { get; private set; }
 
     public byte[] RowVersion { get; private set; } = [];
+
+    /// <summary>Anticipación de los avisos por mail del fin de la prueba gratuita, del primero al último.</summary>
+    public static readonly IReadOnlyList<int> DiasAvisoFinPrueba = [7, 1];
+
+    /// <summary>Vencimiento al que corresponde el último aviso de fin de prueba enviado (si la prueba se extiende, se vuelve a avisar).</summary>
+    public DateTime? AvisoPruebaVenceUtc { get; private set; }
+
+    /// <summary>Anticipación en días del último aviso de fin de prueba enviado para <see cref="AvisoPruebaVenceUtc"/>.</summary>
+    public int? AvisoPruebaDias { get; private set; }
 
     public DateTime FinGraciaUtc => VenceUtc.AddDays(DiasGracia);
 
@@ -112,6 +124,40 @@ public sealed class Suscripcion : Entity<Guid>
         if (PreaprobacionMercadoPagoId is null)
             throw new DomainException("La suscripción no tiene un débito automático.");
         DebitoAutomatico = estado;
+        MarcarModificado();
+    }
+
+    /// <summary>
+    /// Aviso de fin de prueba que corresponde mandar ahora (7 o 1 días de anticipación), o null si no hay ninguno.
+    /// Se manda el más urgente que corresponda y nunca dos veces el mismo para el mismo vencimiento: si el servicio
+    /// estuvo caído y ya falta menos de un día, va directo el último. Una prueba extendida vuelve a avisar.
+    /// </summary>
+    public int? AvisoFinPruebaPendienteEn(DateTime ahoraUtc)
+    {
+        if (!EnPrueba || ahoraUtc > VenceUtc)
+            return null;
+
+        var faltan = VenceUtc - ahoraUtc;
+        int? aviso = null;
+        foreach (var dias in DiasAvisoFinPrueba)
+        {
+            if (faltan <= TimeSpan.FromDays(dias))
+                aviso = dias; // la lista va de mayor a menor anticipación: queda el más urgente
+        }
+        if (aviso is null)
+            return null;
+
+        var yaAvisado = AvisoPruebaVenceUtc == VenceUtc && AvisoPruebaDias <= aviso;
+        return yaAvisado ? null : aviso;
+    }
+
+    /// <summary>Deja constancia del aviso de fin de prueba enviado, para no repetirlo.</summary>
+    public void RegistrarAvisoFinPrueba(int dias)
+    {
+        if (!DiasAvisoFinPrueba.Contains(dias))
+            throw new DomainException("Anticipación de aviso no válida.");
+        AvisoPruebaVenceUtc = VenceUtc;
+        AvisoPruebaDias = dias;
         MarcarModificado();
     }
 

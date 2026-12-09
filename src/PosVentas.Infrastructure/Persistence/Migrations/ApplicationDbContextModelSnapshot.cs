@@ -1338,6 +1338,12 @@ namespace PosVentas.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<int?>("AvisoPruebaDias")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("AvisoPruebaVenceUtc")
+                        .HasColumnType("datetime2");
+
                     b.Property<Guid>("ComercioId")
                         .HasColumnType("uniqueidentifier");
 

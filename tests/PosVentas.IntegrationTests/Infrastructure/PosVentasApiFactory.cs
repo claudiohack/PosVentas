@@ -70,6 +70,8 @@ public sealed class PosVentasApiFactory : WebApplicationFactory<Program>, IAsync
         builder.UseSetting("Plataforma:AdminPassword", PasswordPlataforma);
         builder.UseSetting("MercadoPago:WebhookSecret", SecretoWebhookMercadoPago);
         builder.UseSetting("MercadoPago:PermitirWebhookSinFirma", "false");
+        // Los tests disparan los avisos de fin de prueba a mano (con el reloj adelantado), no el servicio programado
+        builder.UseSetting("AvisosSuscripcion:Habilitado", "false");
 
         builder.ConfigureTestServices(services =>
         {
