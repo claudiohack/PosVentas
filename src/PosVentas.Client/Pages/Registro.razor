@@ -31,7 +31,7 @@
         }
         else
         {
-            <p class="ayuda">30 días con todas las funciones, sin tarjeta. Te mandamos un mail para confirmar la cuenta.</p>
+            <p class="ayuda">Gratis @(pruebaHasta is { } h ? $"hasta el {h.ToLocalTime():dd/MM/yyyy}" : "por 30 días") con todas las funciones, sin tarjeta. Te mandamos un mail para confirmar la cuenta.</p>
         }
 
         <EditForm Model="f" OnValidSubmit="EnviarAsync" FormName="registro">
@@ -98,6 +98,7 @@
     private readonly RegistroComercioFormulario f = new();
     private bool cargando = true;
     private bool abierto;
+    private DateTime? pruebaHasta;
     private SolicitudRegistroDto? solicitud;
     private string? error;
     private bool enviando;
@@ -112,7 +113,9 @@
         }
         try
         {
-            abierto = (await Api.ObtenerEstadoRegistroAsync()).Abierto;
+            var estado = await Api.ObtenerEstadoRegistroAsync();
+            abierto = estado.Abierto;
+            pruebaHasta = estado.PruebaHastaUtc;
         }
         catch (Exception ex) when (ex is ApiException or HttpRequestException)
         {
