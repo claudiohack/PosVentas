@@ -1,2 +1,4 @@
 # Los scripts que corren en el servidor Linux siempre con saltos de línea LF
 *.sh text eol=lf
+deploy/servidor/*.conf text eol=lf
+deploy/servidor/*.local text eol=lf

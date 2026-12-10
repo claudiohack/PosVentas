@@ -44,7 +44,7 @@ Navegador ──https──> Cloudflare (proxy, modo SSL Full strict)
 | Nginx | `/etc/nginx/sites-available/posventas` (copia en `deploy/servidor/`) |
 | Cabeceras de seguridad (HSTS, CSP, frame, referrer) | `/etc/nginx/snippets/posventas-seguridad.conf`; la CSP (`posventas-csp.conf`) la genera cada despliegue |
 | fail2ban (bloqueo incremental, hasta 1 semana) | `/etc/fail2ban/jail.local` (copia en `deploy/servidor/fail2ban-jail.local`) |
-| SQL Server: dueño de los hives antes de cada arranque (**nunca correr `mssql-conf` ni `sqlservr` como root**: usar `sudo -u mssql`; versión con `dpkg -l mssql-server`) | `/etc/systemd/system/mssql-server.service.d/permisos.conf` (copia en `deploy/servidor/mssql-server-permisos.conf`) |
+| SQL Server: antes de cada arranque devuelve los hives a mssql y deja solo el último volcado de fallas; a lo sumo 4 arranques cada 30 min; volcados `mini` (`coredump.coredumptype` en mssql.conf). **Nunca correr `mssql-conf` ni `sqlservr` como root**: usar `sudo -u mssql`; versión con `dpkg -l mssql-server` | `/etc/systemd/system/mssql-server.service.d/permisos.conf` y `/usr/local/sbin/mssql-podar-volcados` (copias en `deploy/servidor/`) |
 | Certificado | `/etc/letsencrypt/live/pos.hstech.com.ar/` |
 | SQL Server 2025 Express | base `PosVentasSaaS`, login `posventas_app` (db_owner); puerto 1433 cerrado |
 | Contraseña del admin de HS Tech (`hs-admin`) | `/root/.posventas-plataforma` |
