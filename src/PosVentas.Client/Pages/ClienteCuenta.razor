@@ -9,7 +9,13 @@
 
 @if (mensaje is not null)
 {
-    <p class="ok" role="status">@mensaje</p>
+    <p class="ok" role="status">
+        @mensaje
+        @if (ultimoRecibo is not null)
+        {
+            <a href="recibos/@ultimoRecibo">Ver, imprimir o mandar el recibo</a>
+        }
+    </p>
 }
 @if (error is not null)
 {
@@ -27,6 +33,7 @@ else
     <section class="tarjeta">
         <div class="encabezado">
             <h1>@c.RazonSocial</h1>
+            <a class="btn-secundario ancho-auto" href="clientes/@ClienteId/resumen">Resumen de cuenta</a>
             @if (c.SaldoActual > 0)
             {
                 <button class="btn-primario ancho-auto" @onclick="() => mostrarCobranza = true">Registrar cobro</button>
@@ -70,7 +77,13 @@ else
                     {
                         <tr>
                             <td>@m.FechaUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</td>
-                            <td>@m.Descripcion</td>
+                            <td>
+                                @m.Descripcion
+                                @if (m.ReciboCobranzaId is { } reciboId)
+                                {
+                                    <a class="enlace-recibo" href="recibos/@reciboId">Recibo</a>
+                                }
+                            </td>
                             <td class="num">@(m.Tipo == TipoMovimientoCuentaCorriente.Cargo ? Pesos(m.Monto) : null)</td>
                             <td class="num">@(m.Tipo == TipoMovimientoCuentaCorriente.Abono ? Pesos(m.Monto) : null)</td>
                             <td class="num">@Pesos(m.SaldoResultante)</td>
@@ -95,6 +108,7 @@ else
     private decimal limiteCredito;
     private bool mostrarCobranza;
     private string? mensaje;
+    private Guid? ultimoRecibo;
     private string? error;
     private bool procesando;
 
@@ -133,7 +147,8 @@ else
     private async Task AlRegistrarCobranzaAsync(ReciboCobranzaDto recibo)
     {
         mostrarCobranza = false;
-        mensaje = $"Cobro de {Pesos(recibo.Monto)} registrado ({Etiquetas.Medio(recibo.Medio)}). Nuevo saldo: {Pesos(recibo.SaldoResultante)}.";
+        mensaje = $"Cobro de {Pesos(recibo.Monto)} registrado ({Etiquetas.Medio(recibo.Medio)}), recibo Nº {recibo.Numero:00000000}. Nuevo saldo: {Pesos(recibo.SaldoResultante)}.";
+        ultimoRecibo = recibo.Id;
         await CargarAsync();
     }
 

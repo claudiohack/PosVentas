@@ -15,6 +15,9 @@ public sealed class ReciboCobranza : TenantEntity
     public static readonly IReadOnlySet<MedioPago> MediosPermitidos =
         new HashSet<MedioPago> { MedioPago.Efectivo, MedioPago.Transferencia, MedioPago.QR };
 
+    /// <summary>Número correlativo del recibo dentro del comercio (1, 2, 3…). Recibo interno, no es un comprobante fiscal.</summary>
+    public int Numero { get; private set; }
+
     public Guid ClienteId { get; private set; }
     public Guid CajaSesionId { get; private set; }
     public Guid UsuarioId { get; private set; }
@@ -35,8 +38,10 @@ public sealed class ReciboCobranza : TenantEntity
     /// el recibo, el abono en la cuenta corriente y el ingreso en la caja.
     /// </summary>
     public static (ReciboCobranza Recibo, MovimientoCuentaCorriente Abono, MovimientoCaja IngresoCaja) Registrar(
-        Cliente cliente, CajaSesion sesion, Guid usuarioId, MedioPago medio, decimal monto, string? observaciones)
+        Cliente cliente, CajaSesion sesion, Guid usuarioId, MedioPago medio, decimal monto, string? observaciones, int numero)
     {
+        if (numero < 1)
+            throw new DomainException("El número de recibo no es válido.");
         ArgumentNullException.ThrowIfNull(cliente);
         ArgumentNullException.ThrowIfNull(sesion);
         if (usuarioId == Guid.Empty)
@@ -49,6 +54,7 @@ public sealed class ReciboCobranza : TenantEntity
         var saldoAnterior = cliente.SaldoActual;
         var recibo = new ReciboCobranza(Guid.NewGuid())
         {
+            Numero = numero,
             ClienteId = cliente.Id,
             CajaSesionId = sesion.Id,
             UsuarioId = usuarioId,

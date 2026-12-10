@@ -187,8 +187,11 @@ public sealed class RegistrarCobranzaCommandHandler(IApplicationDbContext db, IC
             ?? throw new NotFoundException(nameof(Cliente), request.ClienteId);
         var sesion = await Cajas.AccesoCaja.PropiaAbiertaAsync(db, request.CajaSesionId, usuarioId, cancellationToken);
 
+        // Correlativo del comercio (filtro global por tenant). Dos cobros simultáneos en distintos clientes chocan en el
+        // índice único y el segundo recibe 409: se reintenta y toma el número siguiente.
+        var numero = (await db.RecibosCobranza.MaxAsync(r => (int?)r.Numero, cancellationToken) ?? 0) + 1;
         var (recibo, abono, ingresoCaja) = ReciboCobranza.Registrar(
-            cliente, sesion, usuarioId, request.Medio, request.Monto, request.Observaciones);
+            cliente, sesion, usuarioId, request.Medio, request.Monto, request.Observaciones, numero);
 
         db.RecibosCobranza.Add(recibo);
         db.MovimientosCuentaCorriente.Add(abono);
@@ -198,6 +201,6 @@ public sealed class RegistrarCobranzaCommandHandler(IApplicationDbContext db, IC
         await db.SaveChangesAsync(cancellationToken);
 
         return new ReciboCobranzaDto(recibo.Id, cliente.Id, cliente.RazonSocial, sesion.Id, recibo.Medio,
-            recibo.Monto, recibo.SaldoAnterior, recibo.SaldoResultante, recibo.FechaUtc);
+            recibo.Monto, recibo.SaldoAnterior, recibo.SaldoResultante, recibo.FechaUtc, recibo.Numero);
     }
 }

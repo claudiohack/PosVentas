@@ -49,6 +49,23 @@ public sealed class ClientesController(ISender mediator) : ControllerBase
     public async Task<ActionResult<CuentaCorrienteDto>> CuentaCorriente(Guid id, CancellationToken ct)
         => Ok(await mediator.Send(new ObtenerCuentaCorrienteQuery(id), ct));
 
+    /// <summary>Resumen de cuenta de un período (por defecto, los últimos 30 días), con el saldo anterior al inicio.</summary>
+    [HttpGet("{id:guid}/resumen")]
+    [AutorizarPermiso(Permisos.ClientesConsultar)]
+    [ProducesResponseType<ResumenCuentaDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<ResumenCuentaDto>> Resumen(Guid id, [FromQuery] DateOnly? desde, [FromQuery] DateOnly? hasta, CancellationToken ct)
+        => Ok(await mediator.Send(new ObtenerResumenCuentaQuery(id, desde, hasta), ct));
+
+    /// <summary>Recibo de cobranza para imprimir o mandar (recibo interno, no es un comprobante fiscal).</summary>
+    [HttpGet("recibos/{reciboId:guid}")]
+    [AutorizarPermiso(Permisos.ClientesConsultar)]
+    [ProducesResponseType<ReciboImpresionDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<ReciboImpresionDto>> Recibo(Guid reciboId, CancellationToken ct)
+        => Ok(await mediator.Send(new ObtenerReciboCobranzaQuery(reciboId), ct));
+
     /// <summary>Recibo de cobranza: reduce el saldo del cliente e ingresa el dinero en el turno de caja indicado.</summary>
     [HttpPost("{id:guid}/cobranzas")]
     [AutorizarPermiso(Permisos.ClientesCobrar)]
