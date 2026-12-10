@@ -161,7 +161,7 @@ else
     {
         null or { SinRestricciones: true } => null,
         { Estado: EstadoSuscripcion.Prueba, DiasRestantes: var d } =>
-            new($"Prueba gratuita del plan {Sesion.Suscripcion.Plan}: te quedan {TextosSuscripcion.Dias(d)}.", d <= 7 ? "susc-gracia" : "susc-prueba", false),
+            new($"Prueba gratuita del plan {Sesion.Suscripcion.Plan} hasta el {Sesion.Suscripcion.VenceUtc?.ToLocalTime():dd/MM/yyyy} (te quedan {TextosSuscripcion.Dias(d)}).", d <= 7 ? "susc-gracia" : "susc-prueba", false),
         { Estado: EstadoSuscripcion.Activa, DiasRestantes: <= 5 and var d } =>
             new($"Tu suscripción se renueva en {TextosSuscripcion.Dias(d)}.", "susc-prueba", false),
         { Estado: EstadoSuscripcion.EnGracia, DiasRestantes: var d } =>
