@@ -36,7 +36,7 @@ for m in re.finditer(r"<script(?![^>]*\bsrc=)[^>]*>(.*?)</script>", html, re.S):
 PY
 )" || fallar "No se pudieron calcular los hashes de la CSP."
     # static.cloudflareinsights.com / cloudflareinsights.com: Cloudflare Web Analytics, que el proxy inyecta en la página.
-    local politica="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' ${hashes% } https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://cloudflareinsights.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+    local politica="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' ${hashes% } https://static.cloudflareinsights.com https://connect.facebook.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://www.facebook.com; connect-src 'self' https://cloudflareinsights.com https://www.facebook.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
     printf '# Generado por activar-release.sh (%s) para %s. No editar a mano.\nadd_header %s "%s" always;\n' \
         "$(date -u +%FT%TZ)" "$(basename "$1")" "${CSP_CABECERA:-Content-Security-Policy}" "$politica" > "$ARCHIVO_CSP.nuevo"
     mv -f "$ARCHIVO_CSP.nuevo" "$ARCHIVO_CSP"

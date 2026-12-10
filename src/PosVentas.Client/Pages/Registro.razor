@@ -3,6 +3,7 @@
 @inject SesionService Sesion
 @inject NavigationManager Navegacion
 @inject IJSRuntime JS
+@inject MedicionRegistro Medicion
 
 <PageTitle>Registrar comercio · PosVentas</PageTitle>
 
@@ -149,6 +150,7 @@
             {
                 Sesion.Iniciar(await Api.RegistrarComercioAsync(f));
                 await RecordarComercioAsync();
+                await Medicion.RegistroCompletoAsync(); // antes de entrar a la app (solo con consentimiento)
                 Navegacion.NavigateTo("/productos");
             }
             else
