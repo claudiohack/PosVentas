@@ -1,0 +1,202 @@
+@page "/clientes/{ClienteId:guid}/resumen"
+@inject PosVentasApi Api
+@inject SesionService Sesion
+@inject NavigationManager Navegacion
+@inject IJSRuntime JS
+
+<PageTitle>Resumen de cuenta · PosVentas</PageTitle>
+
+<div class="no-imprimir">
+    <p><a href="clientes/@ClienteId">← Cuenta corriente</a></p>
+    <form class="fila-form filtro-resumen" @onsubmit="CargarAsync">
+        <label>Desde <input type="date" @bind="desde" /></label>
+        <label>Hasta <input type="date" @bind="hasta" /></label>
+        <button type="submit" class="btn-secundario" disabled="@cargando">Ver período</button>
+        @if (resumen is not null)
+        {
+            <span class="acciones-documento">
+                <button type="button" class="btn-primario ancho-auto" @onclick="ImprimirAsync">Imprimir / Guardar PDF</button>
+                <a class="btn-secundario" href="@EnlaceWhatsApp" target="_blank" rel="noopener">Enviar por WhatsApp</a>
+            </span>
+        }
+    </form>
+    @if (resumen is not null && WhatsApp.NumeroInternacional(resumen.Cliente.Telefono).Length == 0)
+    {
+        <p class="ayuda">El cliente no tiene un teléfono válido cargado: WhatsApp te va a pedir que elijas el contacto.</p>
+    }
+    @if (error is not null)
+    {
+        <p class="error" role="alert">@error</p>
+    }
+</div>
+
+@if (resumen is null)
+{
+    @if (error is null)
+    {
+        <p>Cargando…</p>
+    }
+}
+else
+{
+    var r = resumen;
+    var c = r.Cliente;
+
+    <article class="comprobante documento-cuenta" aria-label="Resumen de cuenta">
+        <header class="comprobante-cabecera">
+            <div>
+                <strong class="comprobante-emisor">@r.Emisor.Nombre</strong>
+                @if (r.Emisor.Domicilio is not null)
+                {
+                    <div>@r.Emisor.Domicilio</div>
+                }
+                @if (r.Emisor.CondicionIva is not null)
+                {
+                    <div>@r.Emisor.CondicionIva</div>
+                }
+            </div>
+            <div class="comprobante-letra"><span>X</span></div>
+            <div class="comprobante-datos">
+                <strong>RESUMEN DE CUENTA CORRIENTE</strong>
+                <div>Período: @r.Desde.ToString("dd/MM/yyyy") al @r.Hasta.ToString("dd/MM/yyyy")</div>
+                <div>Emitido: @r.EmitidoUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</div>
+                @if (r.Emisor.Cuit is not null)
+                {
+                    <div>CUIT: @r.Emisor.Cuit</div>
+                }
+            </div>
+        </header>
+
+        <section class="comprobante-receptor">
+            <div><strong>@c.RazonSocial</strong></div>
+            <div>
+                @c.CondicionIva
+                @if (c.Documento is not null)
+                {
+                    <span> · @c.Documento</span>
+                }
+                @if (c.Direccion is not null)
+                {
+                    <span> · @c.Direccion</span>
+                }
+                @if (c.Telefono is not null)
+                {
+                    <span> · Tel. @c.Telefono</span>
+                }
+            </div>
+        </section>
+
+        <table>
+            <thead>
+                <tr><th>Fecha</th><th>Concepto</th><th class="num">Debe</th><th class="num">Haber</th><th class="num">Saldo</th></tr>
+            </thead>
+            <tbody>
+                <tr class="saldo-inicial">
+                    <td>@r.Desde.ToString("dd/MM/yyyy")</td>
+                    <td>Saldo anterior</td>
+                    <td></td><td></td>
+                    <td class="num">@Pesos(r.SaldoAnterior)</td>
+                </tr>
+                @foreach (var m in r.Movimientos)
+                {
+                    <tr>
+                        <td>@m.FechaUtc.ToLocalTime().ToString("dd/MM/yyyy")</td>
+                        <td>@m.Descripcion</td>
+                        <td class="num">@(m.Tipo == TipoMovimientoCuentaCorriente.Cargo ? Pesos(m.Monto) : null)</td>
+                        <td class="num">@(m.Tipo == TipoMovimientoCuentaCorriente.Abono ? Pesos(m.Monto) : null)</td>
+                        <td class="num">@Pesos(m.SaldoResultante)</td>
+                    </tr>
+                }
+                @if (r.Movimientos.Count == 0)
+                {
+                    <tr><td colspan="5" class="ayuda">Sin movimientos en el período.</td></tr>
+                }
+            </tbody>
+        </table>
+        @if (r.Truncado)
+        {
+            <p class="ayuda">Se muestran los primeros @r.Movimientos.Count movimientos del período: elegí un período más corto para ver el resto.</p>
+        }
+
+        <dl class="cifras comprobante-totales">
+            <dt class="total">Saldo al @r.Hasta.ToString("dd/MM/yyyy")</dt><dd class="total">@Pesos(r.SaldoAlCierre)</dd>
+            @if (c.PermiteCuentaCorriente)
+            {
+                <dt>Saldo actual</dt><dd>@Pesos(c.SaldoActual)</dd>
+                <dt>Límite de crédito</dt><dd>@Pesos(c.LimiteCredito)</dd>
+                <dt>Disponible</dt><dd>@Pesos(c.CreditoDisponible)</dd>
+            }
+        </dl>
+
+        <footer class="comprobante-pie">
+            <strong>Documento no válido como factura.</strong>
+            <span>Resumen informativo de la cuenta corriente con @r.Emisor.Nombre.</span>
+        </footer>
+    </article>
+}
+
+@code {
+    [Parameter] public Guid ClienteId { get; set; }
+
+    private ResumenCuentaDto? resumen;
+    private DateOnly? desde;
+    private DateOnly? hasta;
+    private string? error;
+    private bool cargando;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!Sesion.EstaAutenticado)
+        {
+            Navegacion.NavigateTo("/");
+            return;
+        }
+        await CargarAsync();
+    }
+
+    private async Task CargarAsync()
+    {
+        error = null;
+        cargando = true;
+        try
+        {
+            resumen = await Api.ObtenerResumenCuentaAsync(ClienteId, desde, hasta);
+            desde = resumen.Desde;
+            hasta = resumen.Hasta;
+        }
+        catch (ApiException ex)
+        {
+            error = ex.Message;
+            if (!Sesion.EstaAutenticado) Navegacion.NavigateTo("/");
+        }
+        catch (HttpRequestException)
+        {
+            error = "No se pudo conectar con el servidor.";
+        }
+        finally
+        {
+            cargando = false;
+        }
+    }
+
+    /// <summary>Mensaje listo para el cliente: saldo y los últimos movimientos del período.</summary>
+    private string EnlaceWhatsApp
+    {
+        get
+        {
+            var r = resumen!;
+            var ultimos = r.Movimientos.Reverse().Take(5).Select(m =>
+                $"• {m.FechaUtc.ToLocalTime():dd/MM} {m.Descripcion}: {(m.Tipo == TipoMovimientoCuentaCorriente.Cargo ? "" : "-")}{Pesos(m.Monto)}");
+            var texto = $"Hola {r.Cliente.RazonSocial}, te paso el resumen de tu cuenta en {r.Emisor.Nombre}: " +
+                $"saldo al {r.Hasta:dd/MM} {Pesos(r.SaldoAlCierre)}.";
+            var lista = ultimos.ToList();
+            if (lista.Count > 0)
+                texto += "\nÚltimos movimientos:\n" + string.Join("\n", lista);
+            return WhatsApp.Enlace(r.Cliente.Telefono, texto);
+        }
+    }
+
+    private async Task ImprimirAsync() => await JS.InvokeVoidAsync("print");
+
+    private static string Pesos(decimal valor) => valor.ToString("$ #,##0.00");
+}

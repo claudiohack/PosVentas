@@ -287,6 +287,16 @@ public sealed class PosVentasApi(HttpClient http, SesionService sesion)
     public Task<CuentaCorrienteDto> ObtenerCuentaCorrienteAsync(Guid clienteId, CancellationToken ct = default) =>
         EnviarAsync<CuentaCorrienteDto>(HttpMethod.Get, $"api/clientes/{clienteId}/cuenta-corriente", null, ct);
 
+    public Task<ResumenCuentaDto> ObtenerResumenCuentaAsync(Guid clienteId, DateOnly? desde, DateOnly? hasta, CancellationToken ct = default)
+    {
+        var filtros = string.Join("&", new[] { desde is { } d ? $"desde={d:yyyy-MM-dd}" : null, hasta is { } h ? $"hasta={h:yyyy-MM-dd}" : null }
+            .Where(f => f is not null));
+        return EnviarAsync<ResumenCuentaDto>(HttpMethod.Get, $"api/clientes/{clienteId}/resumen{(filtros.Length > 0 ? "?" + filtros : null)}", null, ct);
+    }
+
+    public Task<ReciboImpresionDto> ObtenerReciboCobranzaAsync(Guid reciboId, CancellationToken ct = default) =>
+        EnviarAsync<ReciboImpresionDto>(HttpMethod.Get, $"api/clientes/recibos/{reciboId}", null, ct);
+
     public Task<ReciboCobranzaDto> RegistrarCobranzaAsync(Guid clienteId, decimal monto, MedioPago medio, Guid cajaSesionId, string? observaciones, CancellationToken ct = default) =>
         EnviarAsync<ReciboCobranzaDto>(HttpMethod.Post, $"api/clientes/{clienteId}/cobranzas",
             new { monto, medio, cajaSesionId, observaciones }, ct);

@@ -18,7 +18,7 @@ namespace PosVentas.Infrastructure.Persistence.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.15")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -1120,6 +1120,9 @@ namespace PosVentas.Infrastructure.Persistence.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
 
+                    b.Property<int>("Numero")
+                        .HasColumnType("int");
+
                     b.Property<string>("Observaciones")
                         .HasMaxLength(250)
                         .HasColumnType("nvarchar(250)");
@@ -1147,6 +1150,9 @@ namespace PosVentas.Infrastructure.Persistence.Migrations
                     b.HasIndex("UsuarioId");
 
                     b.HasIndex("TenantId", "FechaUtc");
+
+                    b.HasIndex("TenantId", "Numero")
+                        .IsUnique();
 
                     b.ToTable("RecibosCobranza", (string)null);
                 });

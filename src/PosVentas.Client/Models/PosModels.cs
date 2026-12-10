@@ -50,6 +50,38 @@ public sealed record MovimientoCuentaCorrienteDto(
 
 public sealed record CuentaCorrienteDto(ClienteDto Cliente, IReadOnlyList<MovimientoCuentaCorrienteDto> Movimientos);
 
+public sealed record EmisorDocumentoDto(string Nombre, string? Cuit, string? CondicionIva, string? Domicilio);
+
+public sealed record ResumenCuentaDto(
+    EmisorDocumentoDto Emisor,
+    ClienteDto Cliente,
+    DateOnly Desde,
+    DateOnly Hasta,
+    decimal SaldoAnterior,
+    decimal SaldoAlCierre,
+    IReadOnlyList<MovimientoCuentaCorrienteDto> Movimientos,
+    bool Truncado,
+    DateTime EmitidoUtc);
+
+public sealed record ReciboImpresionDto(
+    Guid Id,
+    int Numero,
+    DateTime FechaUtc,
+    EmisorDocumentoDto Emisor,
+    Guid ClienteId,
+    string Cliente,
+    string? DocumentoCliente,
+    string? TelefonoCliente,
+    MedioPago Medio,
+    decimal Monto,
+    decimal SaldoAnterior,
+    decimal SaldoResultante,
+    string RegistradoPor,
+    string? Observaciones)
+{
+    public string NumeroFormateado => Numero.ToString("00000000");
+}
+
 public sealed record ReciboCobranzaDto(
     Guid Id,
     Guid ClienteId,
@@ -59,7 +91,8 @@ public sealed record ReciboCobranzaDto(
     decimal Monto,
     decimal SaldoAnterior,
     decimal SaldoResultante,
-    DateTime FechaUtc);
+    DateTime FechaUtc,
+    int Numero);
 
 public sealed class NuevoClienteRequest
 {

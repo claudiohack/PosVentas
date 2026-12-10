@@ -46,5 +46,6 @@ internal sealed class ReciboCobranzaConfiguration : IEntityTypeConfiguration<Rec
         builder.HasOne<Usuario>().WithMany().HasForeignKey(r => r.UsuarioId).OnDelete(DeleteBehavior.Restrict);
 
         builder.HasIndex(r => new { r.TenantId, r.FechaUtc });
+        builder.HasIndex(r => new { r.TenantId, r.Numero }).IsUnique();
     }
 }

@@ -39,7 +39,8 @@ public sealed record ReciboCobranzaDto(
     decimal Monto,
     decimal SaldoAnterior,
     decimal SaldoResultante,
-    DateTime FechaUtc);
+    DateTime FechaUtc,
+    int Numero);
 
 internal static class ClienteMapper
 {

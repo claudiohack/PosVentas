@@ -1,0 +1,131 @@
+@page "/recibos/{ReciboId:guid}"
+@inject PosVentasApi Api
+@inject SesionService Sesion
+@inject NavigationManager Navegacion
+@inject IJSRuntime JS
+
+<PageTitle>Recibo de cobranza · PosVentas</PageTitle>
+
+<div class="no-imprimir encabezado">
+    <span>
+        @if (recibo is not null)
+        {
+            <a href="clientes/@recibo.ClienteId">← Cuenta corriente</a>
+        }
+    </span>
+    @if (recibo is not null)
+    {
+        <span class="acciones-documento">
+            <button class="btn-primario ancho-auto" @onclick="ImprimirAsync">Imprimir / Guardar PDF</button>
+            <a class="btn-secundario" href="@EnlaceWhatsApp" target="_blank" rel="noopener">Enviar por WhatsApp</a>
+        </span>
+    }
+</div>
+@if (error is not null)
+{
+    <p class="error no-imprimir" role="alert">@error</p>
+}
+
+@if (recibo is null)
+{
+    @if (error is null)
+    {
+        <p>Cargando…</p>
+    }
+}
+else
+{
+    var r = recibo;
+    <article class="comprobante documento-cuenta" aria-label="Recibo de cobranza">
+        <header class="comprobante-cabecera">
+            <div>
+                <strong class="comprobante-emisor">@r.Emisor.Nombre</strong>
+                @if (r.Emisor.Domicilio is not null)
+                {
+                    <div>@r.Emisor.Domicilio</div>
+                }
+                @if (r.Emisor.CondicionIva is not null)
+                {
+                    <div>@r.Emisor.CondicionIva</div>
+                }
+            </div>
+            <div class="comprobante-letra"><span>X</span></div>
+            <div class="comprobante-datos">
+                <strong>RECIBO DE COBRANZA</strong>
+                <div>Nº @r.NumeroFormateado</div>
+                <div>Fecha: @r.FechaUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</div>
+                @if (r.Emisor.Cuit is not null)
+                {
+                    <div>CUIT: @r.Emisor.Cuit</div>
+                }
+            </div>
+        </header>
+
+        <section class="comprobante-receptor">
+            <div>Recibimos de <strong>@r.Cliente</strong>@(r.DocumentoCliente is null ? null : $" ({r.DocumentoCliente})")</div>
+            <div>la suma de <strong>@Pesos(r.Monto)</strong> en @Etiquetas.Medio(r.Medio), a cuenta de su saldo en cuenta corriente.</div>
+            @if (r.Observaciones is not null)
+            {
+                <div>Observaciones: @r.Observaciones</div>
+            }
+        </section>
+
+        <dl class="cifras comprobante-totales">
+            <dt>Saldo anterior</dt><dd>@Pesos(r.SaldoAnterior)</dd>
+            <dt>Pago recibido</dt><dd>- @Pesos(r.Monto)</dd>
+            <dt class="total">Saldo pendiente</dt><dd class="total">@Pesos(r.SaldoResultante)</dd>
+        </dl>
+
+        <footer class="comprobante-pie">
+            <div>
+                <strong>Documento no válido como factura.</strong>
+                <div>Recibo interno de la cuenta corriente. Registró: @r.RegistradoPor.</div>
+            </div>
+        </footer>
+    </article>
+}
+
+@code {
+    [Parameter] public Guid ReciboId { get; set; }
+
+    private ReciboImpresionDto? recibo;
+    private string? error;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!Sesion.EstaAutenticado)
+        {
+            Navegacion.NavigateTo("/");
+            return;
+        }
+        try
+        {
+            recibo = await Api.ObtenerReciboCobranzaAsync(ReciboId);
+        }
+        catch (ApiException ex)
+        {
+            error = ex.Message;
+            if (!Sesion.EstaAutenticado) Navegacion.NavigateTo("/");
+        }
+        catch (HttpRequestException)
+        {
+            error = "No se pudo conectar con el servidor.";
+        }
+    }
+
+    private string EnlaceWhatsApp
+    {
+        get
+        {
+            var r = recibo!;
+            var texto = $"Hola {r.Cliente}, registramos tu pago de {Pesos(r.Monto)} ({Etiquetas.Medio(r.Medio)}) en {r.Emisor.Nombre} " +
+                $"el {r.FechaUtc.ToLocalTime():dd/MM/yyyy}. Recibo Nº {r.NumeroFormateado}. " +
+                (r.SaldoResultante > 0 ? $"Saldo pendiente: {Pesos(r.SaldoResultante)}." : "Tu cuenta quedó al día. ¡Gracias!");
+            return WhatsApp.Enlace(r.TelefonoCliente, texto);
+        }
+    }
+
+    private async Task ImprimirAsync() => await JS.InvokeVoidAsync("print");
+
+    private static string Pesos(decimal valor) => valor.ToString("$ #,##0.00");
+}
