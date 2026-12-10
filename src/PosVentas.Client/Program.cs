@@ -15,5 +15,6 @@ var apiBaseUrl = builder.Configuration["ApiBaseUrl"] is { Length: > 0 } configur
 builder.Services.AddScoped(_ => new HttpClient { BaseAddress = new Uri(apiBaseUrl) });
 builder.Services.AddSingleton<SesionService>();
 builder.Services.AddScoped<PosVentasApi>();
+builder.Services.AddScoped<MedicionRegistro>();
 
 await builder.Build().RunAsync();

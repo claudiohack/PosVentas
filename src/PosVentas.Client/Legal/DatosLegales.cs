@@ -14,7 +14,7 @@ public static class DatosLegales
     public const string WhatsAppVisible = "+54 9 343 748-9342";
     private const string WhatsAppNumero = "5493437489342";
 
-    public static readonly DateOnly Vigencia = new(2026, 12, 9);
+    public static readonly DateOnly Vigencia = new(2026, 12, 10);
 
     /// <summary>Datos de la suscripción después de la baja: solo lectura y luego borrado.</summary>
     public const int DiasConservacionTrasBaja = 90;

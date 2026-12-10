@@ -2,6 +2,7 @@
 @inject PosVentasApi Api
 @inject SesionService Sesion
 @inject NavigationManager Navegacion
+@inject MedicionRegistro Medicion
 
 <PageTitle>Confirmar cuenta · PosVentas</PageTitle>
 
@@ -49,6 +50,7 @@
         try
         {
             Sesion.Iniciar(await Api.ConfirmarRegistroAsync(Token!));
+            await Medicion.RegistroCompletoAsync(); // antes de entrar a la app (solo con consentimiento)
             Navegacion.NavigateTo("/productos", replace: true); // sin el token en el historial
         }
         catch (ApiException ex)
