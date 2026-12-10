@@ -66,6 +66,8 @@ public static class DependencyInjection
         // --- Mercado Pago (cobro de las suscripciones de los comercios) ---
         services.AddOptions<Application.Features.Suscripciones.MercadoPagoOptions>()
             .Bind(configuration.GetSection(Application.Features.Suscripciones.MercadoPagoOptions.SectionName));
+        services.AddOptions<Application.Features.Suscripciones.PruebaOptions>()
+            .Bind(configuration.GetSection(Application.Features.Suscripciones.PruebaOptions.SectionName));
         services.AddHttpClient<IMercadoPagoService, MercadoPago.MercadoPagoService>((sp, http) =>
         {
             http.BaseAddress = new Uri(MercadoPago.MercadoPagoService.UrlBase);

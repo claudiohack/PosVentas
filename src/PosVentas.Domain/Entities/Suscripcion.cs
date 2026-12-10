@@ -53,8 +53,18 @@ public sealed class Suscripcion : Entity<Guid>
     // Requerido por EF Core
     private Suscripcion() { }
 
-    /// <summary>Suscripción de un comercio nuevo: <see cref="DiasPrueba"/> días gratis con el plan indicado.</summary>
-    public static Suscripcion IniciarPrueba(Guid comercioId, Plan plan, DateTime ahoraUtc)
+    /// <summary>
+    /// Fin de una prueba que empieza ahora: <see cref="DiasPrueba"/> días o, si es posterior, <paramref name="finMinimoUtc"/>
+    /// (mientras no haya cobro, ninguna prueba termina antes de que se pueda pagar).
+    /// </summary>
+    public static DateTime FinPrueba(DateTime ahoraUtc, DateTime? finMinimoUtc)
+    {
+        var fin = ahoraUtc.AddDays(DiasPrueba);
+        return finMinimoUtc > fin ? finMinimoUtc.Value : fin;
+    }
+
+    /// <summary>Suscripción de un comercio nuevo: prueba gratis con el plan indicado hasta <see cref="FinPrueba"/>.</summary>
+    public static Suscripcion IniciarPrueba(Guid comercioId, Plan plan, DateTime ahoraUtc, DateTime? finMinimoUtc = null)
     {
         if (comercioId == Guid.Empty)
             throw new DomainException("El comercio de la suscripción es obligatorio.");
@@ -67,8 +77,21 @@ public sealed class Suscripcion : Entity<Guid>
             PlanId = plan.Id,
             Plan = plan,
             EnPrueba = true,
-            VenceUtc = ahoraUtc.AddDays(DiasPrueba)
+            VenceUtc = FinPrueba(ahoraUtc, finMinimoUtc)
         };
+    }
+
+    /// <summary>
+    /// Lleva la prueba hasta <paramref name="finUtc"/> si terminaba antes (también si ya había vencido: sin cobro
+    /// habilitado no había forma de pagar). No acorta pruebas ni toca suscripciones pagadas. true si cambió.
+    /// </summary>
+    public bool ExtenderPruebaHasta(DateTime finUtc)
+    {
+        if (!EnPrueba || VenceUtc >= finUtc)
+            return false;
+        VenceUtc = finUtc;
+        MarcarModificado();
+        return true;
     }
 
     public EstadoSuscripcion EstadoEn(DateTime ahoraUtc) =>

@@ -62,7 +62,22 @@ powershell -ExecutionPolicy Bypass -File deploy\mercadopago.ps1 cargar
    4. Suscribite al **plan más barato** con tu tarjeta real y autorizá en Mercado Pago.
    5. Al volver, en unos minutos tiene que figurar **Débito automático: Activo**, un **pago** "Mercado Pago" en la lista y el vencimiento corrido un mes.
    6. **Cancelá el débito** desde la app (Cancelar débito automático) y, si querés, reembolsá el cobro desde el panel de Mercado Pago.
-4. Avisale a hs-tech-a5 (el hub de HS Tech) que el cobro quedó encendido.
+4. Avisale a hs-tech-25 (el hub de HS Tech) que el cobro quedó encendido.
+
+## Si el encendido se posterga
+
+Ninguna prueba gratuita termina antes de que se pueda pagar: la app las lleva hasta el día `Prueba:GratisHasta`
+(hoy **1/1/2027** inclusive, en `appsettings.json`). Si el cobro no se enciende el 1/1, corré esa fecha en el servidor
+**el mismo 1/1 o antes**:
+
+```bash
+echo 'Prueba__GratisHasta=2027-01-15' >> /etc/posventas/posventas.env   # el último día de prueba
+systemctl restart posventas-api
+```
+
+En menos de un minuto la API extiende las pruebas en curso (y las vencidas que siguen sin pagar) hasta ese día, y los
+registros nuevos nacen con esa fecha. Los mails y la barra de la app muestran el día real. Una fecha anterior nunca
+acorta una prueba. Con el cobro ya encendido, la línea se puede borrar: las pruebas nuevas vuelven a durar 30 días.
 
 ## Si algo sale mal
 

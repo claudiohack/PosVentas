@@ -1,9 +1,11 @@
 ﻿using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using PosVentas.Application.Common.Exceptions;
 using PosVentas.Application.Common.Interfaces;
 using PosVentas.Application.Common.Suscripciones;
+using PosVentas.Application.Features.Suscripciones;
 using PosVentas.Domain.Common;
 using PosVentas.Domain.Entities;
 
@@ -47,7 +49,8 @@ public sealed class RegistrarComercioCommandHandler(
     ICurrentTenantService tenant,
     IPasswordHasher passwordHasher,
     IJwtTokenGenerator tokenGenerator,
-    IReloj reloj) : IRequestHandler<RegistrarComercioCommand, AuthResponse>
+    IReloj reloj,
+    IOptions<PruebaOptions> prueba) : IRequestHandler<RegistrarComercioCommand, AuthResponse>
 {
     public async Task<AuthResponse> Handle(RegistrarComercioCommand request, CancellationToken cancellationToken)
     {
@@ -60,7 +63,7 @@ public sealed class RegistrarComercioCommandHandler(
 
         var alta = await AltaComercio.CrearAsync(db, tenant, reloj, new AltaComercio.Datos(
             request.NombreComercio, request.Slug, request.Cuit, request.NombreAdministrador, request.Username,
-            passwordHasher.Hash(request.Password), Email: null), cancellationToken);
+            passwordHasher.Hash(request.Password), Email: null), prueba.Value.FinMinimoUtc, cancellationToken);
         invitacion.Consumir(alta.Comercio.Id);
 
         // Una sola transacción: comercio, datos iniciales y la invitación consumida. Su RowVersion hace que
@@ -81,9 +84,11 @@ internal static class AltaComercio
     public sealed record Datos(string NombreComercio, string Slug, string? Cuit, string NombreAdministrador, string Username,
         string PasswordHash, string? Email);
 
-    public sealed record Resultado(Comercio Comercio, Usuario Administrador, Rol RolAdministrador);
+    public sealed record Resultado(Comercio Comercio, Usuario Administrador, Rol RolAdministrador, Suscripcion Suscripcion);
 
-    public static async Task<Resultado> CrearAsync(IApplicationDbContext db, ICurrentTenantService tenant, IReloj reloj, Datos d, CancellationToken ct)
+    /// <param name="finMinimoPruebaUtc">La prueba no termina antes de este instante (sección "Prueba"); null: solo los días fijos.</param>
+    public static async Task<Resultado> CrearAsync(IApplicationDbContext db, ICurrentTenantService tenant, IReloj reloj, Datos d,
+        DateTime? finMinimoPruebaUtc, CancellationToken ct)
     {
         var slug = Comercio.NormalizarSlug(d.Slug);
         if (await db.Comercios.AnyAsync(c => c.Slug == slug, ct))
@@ -95,7 +100,8 @@ internal static class AltaComercio
         // Prueba gratuita con el plan predeterminado (lo define HS Tech en la administración de planes).
         var plan = await db.Planes.Include(p => p.Modulos).SingleOrDefaultAsync(p => p.EsPredeterminado, ct)
             ?? throw new DomainException("No hay un plan predeterminado para la prueba gratuita. Avisale a HS Tech.");
-        db.Suscripciones.Add(Suscripcion.IniciarPrueba(comercio.Id, plan, reloj.AhoraUtc));
+        var suscripcion = Suscripcion.IniciarPrueba(comercio.Id, plan, reloj.AhoraUtc, finMinimoPruebaUtc);
+        db.Suscripciones.Add(suscripcion);
 
         // A partir de acá todo lo que se cree queda asignado a este comercio.
         tenant.EstablecerTenant(comercio.Id);
@@ -112,7 +118,7 @@ internal static class AltaComercio
         db.Cajas.Add(Caja.Crear("Caja Principal"));
         admin.RegistrarLogin();
 
-        return new Resultado(comercio, admin, rolAdministrador);
+        return new Resultado(comercio, admin, rolAdministrador, suscripcion);
     }
 
     /// <summary>JWT del Administrador recién creado (entra directo a la app).</summary>

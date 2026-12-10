@@ -72,6 +72,8 @@ public sealed class PosVentasApiFactory : WebApplicationFactory<Program>, IAsync
         builder.UseSetting("MercadoPago:PermitirWebhookSinFirma", "false");
         // Los tests disparan los avisos de fin de prueba a mano (con el reloj adelantado), no el servicio programado
         builder.UseSetting("AvisosSuscripcion:Habilitado", "false");
+        // Sin fecha mínima de prueba (la de appsettings depende del día en que corran): los tests que la usan la fijan
+        builder.UseSetting("Prueba:GratisHasta", "");
 
         builder.ConfigureTestServices(services =>
         {

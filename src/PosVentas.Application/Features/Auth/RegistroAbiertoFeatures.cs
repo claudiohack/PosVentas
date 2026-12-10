@@ -6,8 +6,10 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using PosVentas.Application.Common.Exceptions;
 using PosVentas.Application.Common.Interfaces;
+using PosVentas.Application.Features.Suscripciones;
 using PosVentas.Domain.Common;
 using PosVentas.Domain.Entities;
+using PosVentas.Domain.Fiscal;
 
 namespace PosVentas.Application.Features.Auth;
 
@@ -28,7 +30,8 @@ public sealed class RegistroOptions
     public string Contacto { get; set; } = "posventas@hstech.com.ar";
 }
 
-public sealed record EstadoRegistroDto(bool Abierto);
+/// <param name="PruebaHastaUtc">Fin de la prueba de un comercio que se registra ahora (para mostrarlo antes de registrarse).</param>
+public sealed record EstadoRegistroDto(bool Abierto, DateTime PruebaHastaUtc);
 
 public sealed record SolicitudRegistroDto(string Email, int HorasVigencia);
 
@@ -36,11 +39,13 @@ public sealed record SolicitudRegistroDto(string Email, int HorasVigencia);
 
 public sealed record ObtenerEstadoRegistroQuery : IRequest<EstadoRegistroDto>;
 
-public sealed class ObtenerEstadoRegistroQueryHandler(IOptions<RegistroOptions> opciones, IEmailSender correo)
+public sealed class ObtenerEstadoRegistroQueryHandler(IOptions<RegistroOptions> opciones, IOptions<PruebaOptions> prueba,
+    IEmailSender correo, IReloj reloj)
     : IRequestHandler<ObtenerEstadoRegistroQuery, EstadoRegistroDto>
 {
     public Task<EstadoRegistroDto> Handle(ObtenerEstadoRegistroQuery request, CancellationToken ct) =>
-        Task.FromResult(new EstadoRegistroDto(opciones.Value.Abierto && correo.Habilitado));
+        Task.FromResult(new EstadoRegistroDto(opciones.Value.Abierto && correo.Habilitado,
+            Suscripcion.FinPrueba(reloj.AhoraUtc, prueba.Value.FinMinimoUtc)));
 }
 
 // ---------- Solicitud: guarda los datos y manda el mail de confirmación ----------
@@ -146,7 +151,7 @@ public sealed class ConfirmarRegistroCommandValidator : AbstractValidator<Confir
 
 public sealed class ConfirmarRegistroCommandHandler(
     IApplicationDbContext db, ICurrentTenantService tenant, IJwtTokenGenerator tokenGenerator, IEmailSender correo, IReloj reloj,
-    IOptions<RegistroOptions> opciones, ILogger<ConfirmarRegistroCommandHandler> logger)
+    IOptions<RegistroOptions> opciones, IOptions<PruebaOptions> prueba, ILogger<ConfirmarRegistroCommandHandler> logger)
     : IRequestHandler<ConfirmarRegistroCommand, AuthResponse>
 {
     public async Task<AuthResponse> Handle(ConfirmarRegistroCommand r, CancellationToken ct)
@@ -163,7 +168,7 @@ public sealed class ConfirmarRegistroCommandHandler(
 
         var alta = await AltaComercio.CrearAsync(db, tenant, reloj, new AltaComercio.Datos(
             pendiente.NombreComercio, pendiente.Slug, pendiente.Cuit, pendiente.NombreAdministrador, pendiente.Username,
-            pendiente.PasswordHash, pendiente.Email), ct);
+            pendiente.PasswordHash, pendiente.Email), prueba.Value.FinMinimoUtc, ct);
         pendiente.Confirmar(alta.Comercio.Id, ahora);
 
         // Una transacción: comercio, datos iniciales y la solicitud confirmada (RowVersion: dos clics → uno solo)
@@ -172,9 +177,8 @@ public sealed class ConfirmarRegistroCommandHandler(
         // La bienvenida no es crítica: si falla, el comercio ya está creado y entra igual
         try
         {
-            var vence = ahora.AddDays(Suscripcion.DiasPrueba);
             var (html, texto) = PlantillasCorreo.Bienvenida(alta.Administrador.NombreCompleto, alta.Comercio.Nombre, alta.Comercio.Slug,
-                alta.Administrador.Username, opciones.Value.UrlPublica.TrimEnd('/'), vence, opciones.Value.Contacto);
+                alta.Administrador.Username, opciones.Value.UrlPublica.TrimEnd('/'), alta.Suscripcion.VenceUtc, opciones.Value.Contacto);
             await correo.EnviarAsync(pendiente.Email, "¡Bienvenido a PosVentas!", html, texto, ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -205,13 +209,13 @@ internal static partial class PlantillasCorreo
     {
         var html = Envolver(
             $"<p>Hola {H(nombre)}:</p>" +
-            $"<p>Recibimos el registro de <strong>{H(comercio)}</strong> en PosVentas. Para crear tu cuenta y empezar la prueba gratuita de {Suscripcion.DiasPrueba} días, confirmá tu email:</p>" +
+            $"<p>Recibimos el registro de <strong>{H(comercio)}</strong> en PosVentas. Para crear tu cuenta y empezar la prueba gratuita, confirmá tu email:</p>" +
             Boton(enlace, "Confirmar mi cuenta") +
             $"<p style=\"font-size:13px;color:#5b6474\">El enlace vence en {RegistroPendiente.HorasVigencia} horas. Si no fuiste vos, ignorá este mail: sin confirmar no se crea nada.</p>" +
             $"<p style=\"font-size:13px;color:#5b6474\">Si el botón no funciona, copiá esta dirección en el navegador:<br>{H(enlace)}</p>" +
             $"<p style=\"font-size:13px;color:#5b6474\">¿Dudas? Respondé este mail o escribinos a {H(contacto)}.</p>");
         var texto =
-            $"Hola {nombre}:\n\nRecibimos el registro de {comercio} en PosVentas. Para crear tu cuenta y empezar la prueba gratuita de {Suscripcion.DiasPrueba} días, confirmá tu email entrando a:\n\n{enlace}\n\n" +
+            $"Hola {nombre}:\n\nRecibimos el registro de {comercio} en PosVentas. Para crear tu cuenta y empezar la prueba gratuita, confirmá tu email entrando a:\n\n{enlace}\n\n" +
             $"El enlace vence en {RegistroPendiente.HorasVigencia} horas. Si no fuiste vos, ignorá este mail: sin confirmar no se crea nada.\n\n¿Dudas? Escribinos a {contacto}.\n\nPosVentas · HS Tech";
         return (html, texto);
     }
@@ -219,7 +223,7 @@ internal static partial class PlantillasCorreo
     public static (string Html, string Texto) Bienvenida(string nombre, string comercio, string slug, string usuario, string url,
         DateTime venceUtc, string contacto)
     {
-        var vence = venceUtc.ToString("dd/MM/yyyy");
+        var vence = FechaFiscal.ALocal(venceUtc).ToString("dd/MM/yyyy");
         var html = Envolver(
             $"<p>Hola {H(nombre)}:</p>" +
             $"<p>¡Listo! <strong>{H(comercio)}</strong> ya está en PosVentas. Tu prueba gratuita del plan completo dura hasta el <strong>{vence}</strong>.</p>" +
