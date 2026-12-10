@@ -167,6 +167,13 @@ else
                     }
                 </select>
             </label>
+            @if (ClienteElegido is { PermiteCuentaCorriente: true } conCuenta)
+            {
+                <p class="cuenta-disponible">
+                    Cuenta corriente: disponible <strong>@Pesos(conCuenta.CreditoDisponible)</strong>
+                    <small>(debe @Pesos(conCuenta.SaldoActual) de @Pesos(conCuenta.LimiteCredito))</small>
+                </p>
+            }
             @if (UsaCuentaCorriente && ClienteElegido is null)
             {
                 <p class="faltante">Para cobrar a cuenta corriente elegí un cliente.</p>
@@ -204,6 +211,12 @@ else
             <div class="acciones">
                 <button class="btn-secundario" @onclick="AgregarPago">+ Medio de pago</button>
                 <button class="btn-secundario" @onclick="CobrarExacto" disabled="@(Total == 0)">Exacto</button>
+                @if (ClienteElegido is { PermiteCuentaCorriente: true } aCuenta)
+                {
+                    @* Todo el total a la cuenta corriente del cliente elegido (el fiado), como "Exacto" con efectivo *@
+                    <button class="btn-secundario" @onclick="CobrarACuenta" disabled="@(Total == 0)"
+                            title="Anotar @Pesos(Total) en la cuenta corriente de @aCuenta.RazonSocial">A cuenta</button>
+                }
             </div>
 
             <div class="resumen-cobro" aria-live="polite">
@@ -243,7 +256,7 @@ else
     private decimal Total => NetoGravado + NetoNoGravado + Iva;
     private decimal Pagado => pagos.Where(p => p.Monto > 0).Sum(p => p.Monto);
     private bool PuedeCobrar => carrito.Count > 0 && carrito.All(r => r.Cantidad > 0) && Pagado >= Total && sesionId != Guid.Empty
-        && (!UsaCuentaCorriente || ClienteElegido is not null)
+        && (!UsaCuentaCorriente || ClienteElegido is { PermiteCuentaCorriente: true } c && MontoCuentaCorriente <= c.CreditoDisponible)
         && (tipoComprobante != Comprobantes.FacturaA || ClienteElegido is not null);
 
     // La API valida los datos fiscales; acá solo se guía al cajero.
@@ -325,6 +338,12 @@ else
     {
         pagos.Clear();
         pagos.Add(new PagoEnPantalla { Medio = MedioPago.Efectivo, Monto = Total });
+    }
+
+    private void CobrarACuenta()
+    {
+        pagos.Clear();
+        pagos.Add(new PagoEnPantalla { Medio = MedioPago.CuentaCorriente, Monto = Total });
     }
 
     private async Task CobrarAsync()

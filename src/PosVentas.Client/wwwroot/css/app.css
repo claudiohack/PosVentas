@@ -421,6 +421,8 @@ label.check, .modal label.check, .grilla-form label.check {
 .cifras .total { font-size: 1.3rem; font-weight: 700; color: var(--pv-texto); padding-top: 0.4rem; border-top: 1px solid var(--pv-borde); }
 .sobrante { color: var(--pv-primario); font-weight: 600; }
 .faltante { color: var(--pv-error); font-weight: 500; }
+.cuenta-disponible { margin: -0.25rem 0 0.75rem; padding: 0.45rem 0.7rem; border-radius: 8px; background: var(--pv-primario-suave); color: var(--pv-primario-texto); }
+.cuenta-disponible small { color: var(--pv-texto-secundario); margin-left: 0.25rem; }
 .exacto { color: var(--pv-exito); font-weight: 600; }
 
 /* ---------- POS ---------- */
