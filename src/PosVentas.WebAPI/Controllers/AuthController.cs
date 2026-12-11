@@ -70,6 +70,33 @@ public sealed class AuthController(ISender mediator) : ControllerBase
     public async Task<ActionResult<AuthResponse>> ConfirmarRegistro(ConfirmarRegistroRequest request, CancellationToken ct)
         => StatusCode(StatusCodes.Status201Created, await mediator.Send(new ConfirmarRegistroCommand(request.Token), ct));
 
+    // ---------- Olvidé mi contraseña ----------
+
+    /// <summary>
+    /// Manda el enlace para elegir una contraseña nueva a los usuarios activos del comercio con ese email (vence en
+    /// 60 minutos). Responde siempre igual, exista o no la cuenta.
+    /// </summary>
+    [HttpPost("recuperar-password")]
+    [AllowAnonymous]
+    [EnableRateLimiting(RateLimitPolicies.Registro)]
+    [ProducesResponseType<RecuperacionSolicitadaDto>(StatusCodes.Status202Accepted)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
+    [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<ActionResult<RecuperacionSolicitadaDto>> SolicitarRecuperacionPassword(
+        SolicitarRecuperacionPasswordCommand command, CancellationToken ct)
+        => Accepted(await mediator.Send(command, ct));
+
+    /// <summary>Cambia la contraseña con el enlace del mail (un solo uso). Cierra las sesiones abiertas del usuario.</summary>
+    [HttpPost("recuperar-password/confirmar")]
+    [AllowAnonymous]
+    [ProducesResponseType<RecuperacionConfirmadaDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<RecuperacionConfirmadaDto>> ConfirmarRecuperacionPassword(
+        ConfirmarRecuperacionPasswordCommand command, CancellationToken ct)
+        => Ok(await mediator.Send(command, ct));
+
     /// <summary>
     /// El alta abierta de comercios está deshabilitada: sin token responde 401, con un token común 403
     /// y a un administrador de la plataforma le indica el flujo de invitaciones (410).

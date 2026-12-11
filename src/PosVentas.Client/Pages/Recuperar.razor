@@ -1,0 +1,103 @@
+@page "/recuperar"
+@inject PosVentasApi Api
+@inject IJSRuntime JS
+
+<PageTitle>Olvidé mi contraseña · PosVentas</PageTitle>
+
+<section class="tarjeta login">
+    @if (solicitud is not null)
+    {
+        <h1>Revisá tu correo</h1>
+        <p>
+            Si <strong>@solicitud.Email</strong> corresponde a un usuario de <strong>@comercio</strong>, te mandamos un
+            enlace para elegir una contraseña nueva. Vence en @solicitud.MinutosVigencia minutos.
+        </p>
+        <p class="ayuda">
+            Si no lo ves en unos minutos, buscalo en Spam o Promociones (llega de no-reply@hstech.com.ar). Si tu usuario no
+            tiene email cargado, pedile al Administrador del comercio que te cambie la contraseña desde <em>Usuarios</em>.
+        </p>
+        <p class="ayuda"><a href="">Volver a ingresar</a></p>
+    }
+    else
+    {
+        <h1>Olvidé mi contraseña</h1>
+        <p class="ayuda">Te mandamos por mail un enlace para elegir una contraseña nueva.</p>
+
+        <form @onsubmit="EnviarAsync">
+            <label>
+                Comercio
+                <input @bind="comercio" placeholder="almacen-don-jose" autocomplete="organization" autocapitalize="none" spellcheck="false" required />
+                <small class="ayuda">El identificador de tu comercio, el que usás para ingresar.</small>
+            </label>
+            <label>
+                Email
+                <input type="email" @bind="email" autocomplete="email" required />
+                <small class="ayuda">El email cargado en tu usuario.</small>
+            </label>
+            @if (error is not null)
+            {
+                <p class="error" role="alert">@error</p>
+            }
+            <button type="submit" class="btn-primario" disabled="@enviando">@(enviando ? "Enviando…" : "Mandarme el enlace")</button>
+        </form>
+        <p class="ayuda"><a href="">Volver a ingresar</a></p>
+    }
+</section>
+
+@code {
+    private string? comercio;
+    private string? email;
+    private RecuperacionSolicitadaDto? solicitud;
+    private string? error;
+    private bool enviando;
+
+    protected override async Task OnAfterRenderAsync(bool primeraVez)
+    {
+        if (!primeraVez)
+            return;
+        try
+        {
+            // El comercio con el que se ingresó la última vez en este equipo (misma clave que el ingreso)
+            var guardado = await JS.InvokeAsync<string?>("localStorage.getItem", "posventas.ultimoComercio");
+            if (string.IsNullOrWhiteSpace(comercio) && !string.IsNullOrWhiteSpace(guardado))
+            {
+                comercio = guardado;
+                StateHasChanged();
+            }
+        }
+        catch (JSException)
+        {
+            // Almacenamiento bloqueado: se escribe a mano
+        }
+    }
+
+    private async Task EnviarAsync()
+    {
+        error = null;
+        if (string.IsNullOrWhiteSpace(comercio) || string.IsNullOrWhiteSpace(email))
+        {
+            error = "Completá el comercio y el email.";
+            return;
+        }
+        enviando = true;
+        try
+        {
+            comercio = comercio.Trim().ToLowerInvariant();
+            solicitud = await Api.SolicitarRecuperacionPasswordAsync(comercio, email.Trim());
+        }
+        catch (ApiException ex)
+        {
+            error = ex.Status == System.Net.HttpStatusCode.TooManyRequests
+                ? "Hubo demasiados pedidos desde esta conexión. Probá de nuevo en una hora o escribinos a posventas@hstech.com.ar."
+                : ex.Message;
+        }
+        catch (HttpRequestException)
+        {
+            error = "No se pudo conectar con el servidor.";
+        }
+        finally
+        {
+            enviando = false;
+        }
+    }
+}

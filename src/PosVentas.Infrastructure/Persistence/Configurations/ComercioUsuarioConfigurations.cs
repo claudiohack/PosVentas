@@ -54,6 +54,26 @@ internal sealed class InvitacionComercioConfiguration : IEntityTypeConfiguration
     }
 }
 
+internal sealed class RecuperacionPasswordConfiguration : IEntityTypeConfiguration<RecuperacionPassword>
+{
+    public void Configure(EntityTypeBuilder<RecuperacionPassword> builder)
+    {
+        builder.ToTable("RecuperacionesPassword");
+        builder.HasKey(r => r.Id);
+        builder.Property(r => r.Id).ValueGeneratedNever();
+
+        builder.Property(r => r.Email).IsRequired().HasMaxLength(Usuario.LongitudMaximaEmail);
+        builder.Property(r => r.TokenHash).IsRequired().HasMaxLength(RegistroPendiente.LongitudHash).IsFixedLength();
+        builder.Property(r => r.RowVersion).IsRowVersion();
+
+        builder.HasOne<Comercio>().WithMany().HasForeignKey(r => r.ComercioId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<Usuario>().WithMany().HasForeignKey(r => r.UsuarioId).OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasIndex(r => r.TokenHash).IsUnique();
+        builder.HasIndex(r => new { r.Email, r.CreadoUtc });
+    }
+}
+
 internal sealed class RegistroPendienteConfiguration : IEntityTypeConfiguration<RegistroPendiente>
 {
     public void Configure(EntityTypeBuilder<RegistroPendiente> builder)

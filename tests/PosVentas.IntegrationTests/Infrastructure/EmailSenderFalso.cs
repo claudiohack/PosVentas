@@ -47,6 +47,16 @@ public sealed partial class EmailSenderFalso : IEmailSender
         return Uri.UnescapeDataString(EnlaceToken().Match(mail.Texto).Groups[1].Value);
     }
 
+    /// <summary>Token del enlace del último mail de "olvidé mi contraseña" a ese destino.</summary>
+    public string TokenRecuperacion(string destino)
+    {
+        var mail = Para(destino).Last(m => m.Asunto == "Cambiá tu contraseña de PosVentas");
+        return Uri.UnescapeDataString(EnlaceRecuperacion().Match(mail.Texto).Groups[1].Value);
+    }
+
     [GeneratedRegex(@"/registro/confirmar\?token=(\S+)")]
     private static partial Regex EnlaceToken();
+
+    [GeneratedRegex(@"/recuperar/nueva\?token=(\S+)")]
+    private static partial Regex EnlaceRecuperacion();
 }
