@@ -150,6 +150,10 @@ public sealed class RegistroComercioFormulario : IValidatableObject
     }
 }
 
+public sealed record RecuperacionSolicitadaDto(string Email, int MinutosVigencia);
+
+public sealed record RecuperacionConfirmadaDto(string Comercio, string Username);
+
 public sealed record EstadoRegistroDto(bool Abierto, DateTime PruebaHastaUtc);
 
 public sealed record SolicitudRegistroDto(string Email, int HorasVigencia);

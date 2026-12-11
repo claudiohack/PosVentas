@@ -57,6 +57,18 @@ public sealed class PosVentasApi(HttpClient http, SesionService sesion)
         return await LeerAsync<SolicitudRegistroDto>(respuesta, ct);
     }
 
+    public async Task<RecuperacionSolicitadaDto> SolicitarRecuperacionPasswordAsync(string comercio, string email, CancellationToken ct = default)
+    {
+        using var respuesta = await http.PostAsJsonAsync("api/auth/recuperar-password", new { comercio, email }, Json, ct);
+        return await LeerAsync<RecuperacionSolicitadaDto>(respuesta, ct);
+    }
+
+    public async Task<RecuperacionConfirmadaDto> ConfirmarRecuperacionPasswordAsync(string token, string password, CancellationToken ct = default)
+    {
+        using var respuesta = await http.PostAsJsonAsync("api/auth/recuperar-password/confirmar", new { token, password }, Json, ct);
+        return await LeerAsync<RecuperacionConfirmadaDto>(respuesta, ct);
+    }
+
     public async Task<AuthResponse> ConfirmarRegistroAsync(string token, CancellationToken ct = default)
     {
         using var respuesta = await http.PostAsJsonAsync("api/auth/registro-abierto/confirmar", new { token }, Json, ct);

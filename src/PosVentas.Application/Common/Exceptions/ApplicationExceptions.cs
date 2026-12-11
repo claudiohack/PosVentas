@@ -19,9 +19,13 @@ public sealed class InvitacionInvalidaException()
 public sealed class ConfirmacionRegistroInvalidaException()
     : Exception("El enlace de confirmación no es válido o ya venció. Volvé a registrarte para recibir uno nuevo.");
 
+/// <summary>Enlace de "olvidé mi contraseña" inexistente, vencido o ya usado (400).</summary>
+public sealed class RecuperacionPasswordInvalidaException()
+    : Exception("El enlace para cambiar la contraseña no es válido, venció o ya se usó. Pedí uno nuevo desde «¿Olvidaste tu contraseña?».");
+
 /// <summary>No se pudo enviar un correo indispensable (p. ej. la confirmación del registro). Reintentable (503).</summary>
-public sealed class CorreoNoDisponibleException()
-    : Exception("No pudimos enviarte el mail de confirmación. Probá de nuevo en unos minutos.");
+public sealed class CorreoNoDisponibleException(string mensaje = "No pudimos enviarte el mail de confirmación. Probá de nuevo en unos minutos.")
+    : Exception(mensaje);
 
 /// <summary>El archivo subido no es una planilla legible o no tiene el formato esperado.</summary>
 public sealed class PlanillaInvalidaException(string message) : Exception(message);

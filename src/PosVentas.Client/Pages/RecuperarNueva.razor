@@ -1,0 +1,105 @@
+@page "/recuperar/nueva"
+@inject PosVentasApi Api
+@inject NavigationManager Navegacion
+@inject IJSRuntime JS
+
+<PageTitle>Contraseña nueva · PosVentas</PageTitle>
+
+<section class="tarjeta login">
+    @if (listo is not null)
+    {
+        <h1>Listo</h1>
+        <p>Tu contraseña cambió. Ya podés ingresar con el usuario <strong>@listo.Username</strong> del comercio <strong>@listo.Comercio</strong>.</p>
+        <p class="ayuda">Por seguridad cerramos las sesiones que tenías abiertas en otros equipos.</p>
+        <a class="btn-primario" href="">Ingresar</a>
+    }
+    else if (string.IsNullOrWhiteSpace(Token))
+    {
+        <h1>Falta el enlace</h1>
+        <p class="error" role="alert">Abrí el botón «Elegir una contraseña nueva» directamente desde el mail.</p>
+        <p class="ayuda"><a href="recuperar">Pedir un enlace nuevo</a> · <a href="">Volver a ingresar</a></p>
+    }
+    else
+    {
+        <h1>Elegí una contraseña nueva</h1>
+        <form @onsubmit="GuardarAsync">
+            <label>
+                Contraseña nueva
+                <input type="password" @bind="password" autocomplete="new-password" required />
+                <small class="ayuda">Al menos 10 caracteres, con letras y números.</small>
+            </label>
+            <label>
+                Repetila
+                <input type="password" @bind="repeticion" autocomplete="new-password" required />
+            </label>
+            @if (error is not null)
+            {
+                <p class="error" role="alert">@error</p>
+                @if (enlaceInvalido)
+                {
+                    <p class="ayuda"><a href="recuperar">Pedir un enlace nuevo</a></p>
+                }
+            }
+            <button type="submit" class="btn-primario" disabled="@enviando">@(enviando ? "Guardando…" : "Guardar contraseña")</button>
+        </form>
+    }
+</section>
+
+@code {
+    [SupplyParameterFromQuery(Name = "token")] public string? Token { get; set; }
+
+    private string? password;
+    private string? repeticion;
+    private RecuperacionConfirmadaDto? listo;
+    private string? error;
+    private bool enlaceInvalido;
+    private bool enviando;
+
+    private async Task GuardarAsync()
+    {
+        error = null;
+        enlaceInvalido = false;
+        if (string.IsNullOrEmpty(password) || password.Length < 10 || !password.Any(char.IsLetter) || !password.Any(char.IsDigit))
+        {
+            error = "La contraseña debe tener al menos 10 caracteres e incluir letras y números.";
+            return;
+        }
+        if (password != repeticion)
+        {
+            error = "Las dos contraseñas no coinciden.";
+            return;
+        }
+        enviando = true;
+        try
+        {
+            listo = await Api.ConfirmarRecuperacionPasswordAsync(Token!, password);
+            await RecordarComercioAsync(listo.Comercio);
+            Navegacion.NavigateTo("recuperar/nueva", replace: true); // sin el token en el historial
+        }
+        catch (ApiException ex)
+        {
+            error = ex.Message;
+            enlaceInvalido = ex.Status == System.Net.HttpStatusCode.BadRequest && ex.Message.Contains("enlace", StringComparison.OrdinalIgnoreCase);
+        }
+        catch (HttpRequestException)
+        {
+            error = "No se pudo conectar con el servidor.";
+        }
+        finally
+        {
+            enviando = false;
+        }
+    }
+
+    /// <summary>Deja el comercio listo en la pantalla de ingreso de este equipo (misma clave que el ingreso).</summary>
+    private async Task RecordarComercioAsync(string comercio)
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("localStorage.setItem", "posventas.ultimoComercio", comercio);
+        }
+        catch (JSException)
+        {
+        }
+    }
+}

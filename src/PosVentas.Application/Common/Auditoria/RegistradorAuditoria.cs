@@ -33,6 +33,7 @@ public static class AccionesAuditoria
     public const string UsuarioModificado = "usuario.modificado";
     public const string UsuarioRolCambiado = "usuario.rol-cambiado";
     public const string UsuarioPasswordReseteada = "usuario.password-reseteada";
+    public const string UsuarioPasswordRecuperada = "usuario.password-recuperada";
     public const string UsuarioActivado = "usuario.activado";
     public const string UsuarioDesactivado = "usuario.desactivado";
 

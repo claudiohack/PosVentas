@@ -33,6 +33,7 @@ public interface IApplicationDbContext
 
     // Globales (sin filtro de tenant): los administra la plataforma. Consultarlos siempre por ComercioId.
     DbSet<RegistroPendiente> RegistrosPendientes { get; }
+    DbSet<RecuperacionPassword> RecuperacionesPassword { get; }
     DbSet<Plan> Planes { get; }
     DbSet<Suscripcion> Suscripciones { get; }
     DbSet<PagoSuscripcion> PagosSuscripcion { get; }
