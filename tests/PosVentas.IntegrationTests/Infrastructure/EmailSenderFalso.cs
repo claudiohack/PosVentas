@@ -19,12 +19,28 @@ public sealed partial class EmailSenderFalso : IEmailSender
     /// <summary>Si tiene un destino, el próximo envío a ese destino falla (sin afectar los de otros tests).</summary>
     public string? FallarProximoPara { get; set; }
 
+    /// <summary>Retiene los envíos a un destino hasta que se complete la tarea (Brevo lento).</summary>
+    public (string Destino, Task Hasta)? Retener { get; set; }
+
     public IReadOnlyList<Mail> Enviados => [.. _enviados];
 
     public IReadOnlyList<Mail> Para(string destino) =>
         [.. _enviados.Where(m => string.Equals(m.Destino, destino, StringComparison.OrdinalIgnoreCase))];
 
-    public Task EnviarAsync(string destino, string asunto, string html, string texto, CancellationToken ct)
+    /// <summary>Espera los mails que se mandan fuera del request; falla si no llegan a tiempo.</summary>
+    public async Task<IReadOnlyList<Mail>> EsperarAsync(string destino, string asunto, int cantidad = 1)
+    {
+        for (var intento = 0; intento < 300; intento++)
+        {
+            var mails = Para(destino).Where(m => m.Asunto == asunto).ToList();
+            if (mails.Count >= cantidad)
+                return mails;
+            await Task.Delay(50);
+        }
+        throw new TimeoutException($"No llegaron {cantidad} mail(s) \"{asunto}\".");
+    }
+
+    public async Task EnviarAsync(string destino, string asunto, string html, string texto, CancellationToken ct)
     {
         if (FallarProximo)
         {
@@ -36,8 +52,9 @@ public sealed partial class EmailSenderFalso : IEmailSender
             FallarProximoPara = null;
             throw new HttpRequestException("Brevo simulado caído para este destino.");
         }
+        if (Retener is { } retener && string.Equals(retener.Destino, destino, StringComparison.OrdinalIgnoreCase))
+            await retener.Hasta.WaitAsync(ct);
         _enviados.Enqueue(new Mail(destino, asunto, html, texto));
-        return Task.CompletedTask;
     }
 
     /// <summary>Token del enlace de confirmación del último mail de confirmación a ese destino.</summary>

@@ -14,8 +14,8 @@ namespace PosVentas.Application.Features.Auth;
 
 /// <summary>
 /// Pide el enlace para elegir una contraseña nueva. Siempre responde lo mismo, exista o no la cuenta: así no se
-/// puede averiguar qué emails están registrados. Si el email corresponde a usuarios activos de ese comercio, a cada
-/// uno le llega un mail con su usuario y un enlace de un solo uso que vence en una hora.
+/// puede averiguar qué emails están registrados. Tampoco por el tiempo de respuesta: acá solo se encola, y todo lo que
+/// depende de la cuenta lo hace después <see cref="ProcesarRecuperacionPasswordCommand"/>.
 /// </summary>
 /// <param name="Comercio">Identificador del comercio (el mismo del ingreso).</param>
 public sealed record SolicitarRecuperacionPasswordCommand(string Comercio, string Email) : IRequest<RecuperacionSolicitadaDto>;
@@ -34,40 +34,65 @@ public sealed class SolicitarRecuperacionPasswordCommandValidator : AbstractVali
 }
 
 public sealed class SolicitarRecuperacionPasswordCommandHandler(
-    IApplicationDbContext db, ICurrentTenantService tenant, IEmailSender correo, IReloj reloj,
-    IOptions<RegistroOptions> opciones, ILogger<SolicitarRecuperacionPasswordCommandHandler> logger)
+    ColaRecuperacionPassword cola, IEmailSender correo, IOptions<RegistroOptions> opciones,
+    ILogger<SolicitarRecuperacionPasswordCommandHandler> logger)
     : IRequestHandler<SolicitarRecuperacionPasswordCommand, RecuperacionSolicitadaDto>
 {
-    public async Task<RecuperacionSolicitadaDto> Handle(SolicitarRecuperacionPasswordCommand r, CancellationToken ct)
+    public Task<RecuperacionSolicitadaDto> Handle(SolicitarRecuperacionPasswordCommand r, CancellationToken ct)
+    {
+        if (!correo.Habilitado)
+            throw new CorreoNoDisponibleException(
+                $"Por ahora no podemos mandar mails. Para recuperar tu contraseña escribinos a {opciones.Value.Contacto}.");
+
+        // Sin consultar la base: cualquier trabajo que dependa de la cuenta se notaría en el tiempo de respuesta
+        var email = RegistroPendiente.NormalizarEmail(r.Email);
+        if (!cola.Encolar(new ProcesarRecuperacionPasswordCommand(r.Comercio.Trim().ToLowerInvariant(), email)))
+            logger.LogError("Pedido de recuperación de contraseña descartado: la cola está llena o la API se está deteniendo.");
+
+        return Task.FromResult(new RecuperacionSolicitadaDto(email, RecuperacionPassword.MinutosVigencia));
+    }
+}
+
+// ---------- Procesamiento del pedido (fuera del request) ----------
+
+/// <summary>
+/// Si el email corresponde a usuarios activos de ese comercio, a cada uno le manda un mail con su usuario y un enlace
+/// de un solo uso que vence en una hora. Lo ejecuta el servicio que lee <see cref="ColaRecuperacionPassword"/>.
+/// </summary>
+/// <param name="Slug">Identificador del comercio, normalizado.</param>
+/// <param name="Email">Email normalizado.</param>
+public sealed record ProcesarRecuperacionPasswordCommand(string Slug, string Email) : IRequest;
+
+public sealed class ProcesarRecuperacionPasswordCommandHandler(
+    IApplicationDbContext db, ICurrentTenantService tenant, IEmailSender correo, IReloj reloj,
+    IOptions<RegistroOptions> opciones, ILogger<ProcesarRecuperacionPasswordCommandHandler> logger)
+    : IRequestHandler<ProcesarRecuperacionPasswordCommand>
+{
+    public async Task Handle(ProcesarRecuperacionPasswordCommand r, CancellationToken ct)
     {
         var o = opciones.Value;
-        if (!correo.Habilitado)
-            throw new CorreoNoDisponibleException($"Por ahora no podemos mandar mails. Para recuperar tu contraseña escribinos a {o.Contacto}.");
-
-        var email = RegistroPendiente.NormalizarEmail(r.Email);
-        var respuesta = new RecuperacionSolicitadaDto(email, RecuperacionPassword.MinutosVigencia);
+        var (slug, email) = r;
         var ahora = reloj.AhoraUtc;
 
         // La cuenta de la plataforma (HS Tech) no se recupera por mail
-        var slug = r.Comercio.Trim().ToLowerInvariant();
         var comercio = await db.Comercios.AsNoTracking()
             .SingleOrDefaultAsync(c => c.Slug == slug && c.EstaActivo && !c.EsPlataforma, ct);
         if (comercio is null)
-            return respuesta;
+            return;
 
         var desde = ahora.AddDays(-1);
         if (await db.RecuperacionesPassword.CountAsync(p => p.Email == email && p.ComercioId == comercio.Id && p.CreadoUtc >= desde, ct)
             >= RecuperacionPassword.PedidosPorDia)
         {
             logger.LogWarning("Recuperación de contraseña descartada: demasiados pedidos en 24 h para un email del comercio {ComercioId}.", comercio.Id);
-            return respuesta;
+            return;
         }
 
         // Los usuarios son del comercio: como en el login, se fija el tenant antes de consultarlos
         tenant.EstablecerTenant(comercio.Id);
         var usuarios = await db.Usuarios.Where(u => u.EstaActivo && u.Email == email).ToListAsync(ct);
         if (usuarios.Count == 0)
-            return respuesta;
+            return;
 
         var enlaces = new List<(Usuario Usuario, string Token)>();
         foreach (var usuario in usuarios)
@@ -87,13 +112,12 @@ public sealed class SolicitarRecuperacionPasswordCommandHandler(
             {
                 await correo.EnviarAsync(email, "Cambiá tu contraseña de PosVentas", html, texto, ct);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex) when (!ct.IsCancellationRequested) // incluye el tiempo agotado de Brevo
             {
-                // Misma respuesta igual (no se revela si la cuenta existe); queda en el log para revisarlo
+                // Quien lo pidió ya recibió la respuesta de siempre: queda en el log para revisarlo
                 logger.LogError(ex, "No se pudo enviar el mail de recuperación de contraseña del usuario {UsuarioId}.", usuario.Id);
             }
         }
-        return respuesta;
     }
 }
 
@@ -152,7 +176,7 @@ public sealed class ConfirmarRecuperacionPasswordCommandHandler(
                     opciones.Value.Contacto);
                 await correo.EnviarAsync(email, "Tu contraseña de PosVentas cambió", html, texto, ct);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex) when (!ct.IsCancellationRequested) // incluye el tiempo agotado de Brevo
             {
                 logger.LogWarning(ex, "No se pudo enviar el aviso de contraseña cambiada del usuario {UsuarioId}.", usuario.Id);
             }

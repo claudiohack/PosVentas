@@ -34,6 +34,7 @@ builder.Services.AddScoped<SesionActual>(); // rol y permisos del request, carga
 builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
 builder.Services.AddOptions<AvisosSuscripcionOptions>().Bind(builder.Configuration.GetSection(AvisosSuscripcionOptions.SectionName));
 builder.Services.AddHostedService<AvisosSuscripcionWorker>(); // mails de fin de la prueba gratuita
+builder.Services.AddHostedService<RecuperacionPasswordWorker>(); // "olvidé mi contraseña", fuera del request
 
 // ---------- Errores en formato ProblemDetails ----------
 builder.Services.AddProblemDetails();
