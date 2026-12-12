@@ -11,6 +11,7 @@ public sealed class RecuperarPasswordTests(PosVentasApiFactory factory)
 {
     private const string PasswordOriginal = "Clave-Segura-2026";
     private const string PasswordNueva = "Otra-Clave-2027";
+    private const string AsuntoEnlace = "Cambiá tu contraseña de PosVentas";
 
     [Fact]
     public async Task Con_el_enlace_se_cambia_la_contrasena_una_sola_vez_y_se_cierran_las_sesiones()
@@ -23,8 +24,7 @@ public sealed class RecuperarPasswordTests(PosVentasApiFactory factory)
         // Mayúsculas y espacios no importan; la respuesta no dice si la cuenta existe
         var pedido = await anonimo.PostAsJsonAsync("/api/auth/recuperar-password", new { comercio = $" {slug.ToUpperInvariant()} ", email = email.ToUpperInvariant() });
         Assert.Equal(HttpStatusCode.Accepted, pedido.StatusCode);
-        var mail = factory.Correo.Para(email).Last();
-        Assert.Equal("Cambiá tu contraseña de PosVentas", mail.Asunto);
+        var mail = Assert.Single(await factory.Correo.EsperarAsync(email, AsuntoEnlace));
         Assert.Contains($"Comercio: {slug}", mail.Texto);
         Assert.Contains("Usuario: admin", mail.Texto);
         var token = factory.Correo.TokenRecuperacion(email);
@@ -62,13 +62,48 @@ public sealed class RecuperarPasswordTests(PosVentasApiFactory factory)
             var respuesta = await anonimo.PostAsJsonAsync("/api/auth/recuperar-password", datos);
             Assert.Equal(HttpStatusCode.Accepted, respuesta.StatusCode);
         }
+        await EsperarProcesadosAsync(anonimo);
         Assert.Empty(factory.Correo.Para(otroEmail));
-        Assert.DoesNotContain(factory.Correo.Para(email), m => m.Asunto == "Cambiá tu contraseña de PosVentas");
+        Assert.DoesNotContain(factory.Correo.Para(email), m => m.Asunto == AsuntoEnlace);
 
         // Hasta 3 pedidos por día: el cuarto responde igual pero no manda otro mail
         for (var i = 0; i < 4; i++)
             Assert.Equal(HttpStatusCode.Accepted, (await anonimo.PostAsJsonAsync("/api/auth/recuperar-password", new { comercio = slug, email })).StatusCode);
-        Assert.Equal(3, factory.Correo.Para(email).Count(m => m.Asunto == "Cambiá tu contraseña de PosVentas"));
+        await EsperarProcesadosAsync(anonimo);
+        Assert.Equal(3, factory.Correo.Para(email).Count(m => m.Asunto == AsuntoEnlace));
+    }
+
+    [Fact]
+    public async Task La_respuesta_no_espera_al_mail_y_un_envio_fallido_no_frena_los_siguientes()
+    {
+        using var anonimo = factory.CreateClient();
+        var (email, slug, _) = await RegistrarAsync(anonimo);
+
+        // Correo trabado: la respuesta llega igual, antes de que salga el mail
+        var soltar = new TaskCompletionSource();
+        factory.Correo.Retener = (email, soltar.Task);
+        try
+        {
+            var respuesta = await anonimo.PostAsJsonAsync("/api/auth/recuperar-password", new { comercio = slug, email })
+                .WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.Equal(HttpStatusCode.Accepted, respuesta.StatusCode);
+            Assert.DoesNotContain(factory.Correo.Para(email), m => m.Asunto == AsuntoEnlace);
+        }
+        finally
+        {
+            soltar.SetResult();
+            factory.Correo.Retener = null;
+        }
+        await factory.Correo.EsperarAsync(email, AsuntoEnlace);
+
+        // El correo falla: misma respuesta, y el pedido siguiente sale
+        factory.Correo.FallarProximoPara = email;
+        Assert.Equal(HttpStatusCode.Accepted, (await anonimo.PostAsJsonAsync("/api/auth/recuperar-password", new { comercio = slug, email })).StatusCode);
+        await EsperarProcesadosAsync(anonimo);
+        Assert.Null(factory.Correo.FallarProximoPara);
+        Assert.Single(factory.Correo.Para(email), m => m.Asunto == AsuntoEnlace);
+        await PedirAsync(anonimo, slug, email);
+        Assert.Equal(2, factory.Correo.Para(email).Count(m => m.Asunto == AsuntoEnlace));
     }
 
     [Fact]
@@ -103,8 +138,20 @@ public sealed class RecuperarPasswordTests(PosVentasApiFactory factory)
     private static Task<HttpResponseMessage> LoginAsync(HttpClient http, string slug, string password) =>
         http.PostAsJsonAsync("/api/auth/login", new { comercio = slug, username = "admin", password });
 
-    private static async Task PedirAsync(HttpClient http, string slug, string email) =>
+    /// <summary>Pide el enlace y espera el mail, que sale fuera del request.</summary>
+    private async Task PedirAsync(HttpClient http, string slug, string email)
+    {
+        var previos = factory.Correo.Para(email).Count(m => m.Asunto == AsuntoEnlace);
         Assert.Equal(HttpStatusCode.Accepted, (await http.PostAsJsonAsync("/api/auth/recuperar-password", new { comercio = slug, email })).StatusCode);
+        await factory.Correo.EsperarAsync(email, AsuntoEnlace, previos + 1);
+    }
+
+    /// <summary>Los pedidos se procesan de a uno y en orden: cuando sale el de un comercio nuevo, los anteriores ya terminaron.</summary>
+    private async Task EsperarProcesadosAsync(HttpClient http)
+    {
+        var (email, slug, _) = await RegistrarAsync(http);
+        await PedirAsync(http, slug, email);
+    }
 
     /// <summary>Comercio nuevo por el registro abierto: su Administrador ("admin") tiene email.</summary>
     private async Task<(string Email, string Slug, AuthResponse Auth)> RegistrarAsync(HttpClient anonimo)
