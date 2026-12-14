@@ -48,8 +48,10 @@ powershell -ExecutionPolicy Bypass -File deploy\mercadopago.ps1 cargar
    monotributo. Sin esto se puede cobrar, pero no facturar las suscripciones.
    - Con clave fiscal: **Administración de puntos de venta y domicilios → Puntos de venta → Agregar**. Los nombres de
      los menús pueden cambiar un poco.
-   - El sistema depende de cómo vas a facturar: **Web Services** de monotributo si se emite desde PosVentas, o
-     **Factura en Línea** de monotributo si se emite a mano en la página de ARCA. Cada uno lleva su propio número.
+   - Sistema: **Factura en Línea** de monotributo. Al principio las suscripciones se facturan a mano, en
+     **Comprobantes en línea** de ARCA.
+   - El de **Web Services** queda para más adelante, si HS Tech pasa a facturar desde su propio PosVentas. Lleva otro
+     número de punto de venta, así que se puede sumar sin tocar este.
    - Anotá el número de punto de venta.
    - La actividad de software (620100) ya figura en la constancia del monotributo (confirmado el 14/12/2026).
 2. Si no se pudo antes, hacé los pasos 1 a 3 de la sección anterior.
