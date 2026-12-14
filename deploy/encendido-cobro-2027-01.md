@@ -44,13 +44,21 @@ powershell -ExecutionPolicy Bypass -File deploy\mercadopago.ps1 cargar
 
 ## El 1/1: pasos mínimos
 
-1. Si no se pudo antes, hacé los pasos 1 a 3.
-2. Encendé el cobro:
+1. **Dá de alta en ARCA el punto de venta para Factura C.** ARCA no deja crearlo hasta enero, cuando empieza el
+   monotributo. Sin esto se puede cobrar, pero no facturar las suscripciones.
+   - Con clave fiscal: **Administración de puntos de venta y domicilios → Puntos de venta → Agregar**. Los nombres de
+     los menús pueden cambiar un poco.
+   - El sistema depende de cómo vas a facturar: **Web Services** de monotributo si se emite desde PosVentas, o
+     **Factura en Línea** de monotributo si se emite a mano en la página de ARCA. Cada uno lleva su propio número.
+   - Anotá el número de punto de venta.
+   - La actividad de software (620100) ya figura en la constancia del monotributo (confirmado el 14/12/2026).
+2. Si no se pudo antes, hacé los pasos 1 a 3 de la sección anterior.
+3. Encendé el cobro:
    ```powershell
    powershell -ExecutionPolicy Bypass -File deploy\mercadopago.ps1 encender
    ```
    Escribí `SI`. Tiene que terminar con `COBRO CON MERCADO PAGO: ENCENDIDO`.
-3. **Prueba de cobro real:**
+4. **Prueba de cobro real:**
    1. Entrá a PosVentas con un comercio propio, como Administrador. Si la pantalla no muestra los botones nuevos, recargala con Ctrl+F5.
    2. Andá a **Mi suscripción**: tienen que aparecer el campo de email y los botones **Suscribirme**.
    3. **Antes de pagar, comprobá que la CSP no bloquee la salida a Mercado Pago:** abrí la consola del navegador
@@ -62,7 +70,7 @@ powershell -ExecutionPolicy Bypass -File deploy\mercadopago.ps1 cargar
    4. Suscribite al **plan más barato** con tu tarjeta real y autorizá en Mercado Pago.
    5. Al volver, en unos minutos tiene que figurar **Débito automático: Activo**, un **pago** "Mercado Pago" en la lista y el vencimiento corrido un mes.
    6. **Cancelá el débito** desde la app (Cancelar débito automático) y, si querés, reembolsá el cobro desde el panel de Mercado Pago.
-4. Avisale a hs-tech-25 (el hub de HS Tech) que el cobro quedó encendido.
+5. Avisale a hs-tech-25 (el hub de HS Tech) que el cobro quedó encendido.
 
 ## Si el encendido se posterga
 
