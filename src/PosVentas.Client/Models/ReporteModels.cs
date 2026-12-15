@@ -50,6 +50,25 @@ public sealed record VentasPorUsuarioDto(
 
 public sealed record ReporteVentasPorUsuarioDto(PeriodoDto Periodo, IReadOnlyList<VentasPorUsuarioDto> Usuarios);
 
+public sealed record ClienteRankingDto(
+    int Posicion, Guid ClienteId, string Cliente, string? Documento, int Compras, decimal Total, decimal VentaNeta,
+    decimal Margen, decimal ParticipacionPorcentaje, DateTime UltimaCompraUtc);
+
+public sealed record RankingClientesDto(
+    PeriodoDto Periodo, IReadOnlyList<ClienteRankingDto> Clientes, int ComprasConsumidorFinal, decimal TotalConsumidorFinal,
+    decimal TotalPeriodo);
+
+public sealed record CompradorDto(
+    Guid ClienteId, string Cliente, string? Documento, bool EsConsumidorFinal, decimal Unidades, decimal Total, int Compras,
+    DateTime PrimeraCompraUtc, DateTime UltimaCompraUtc);
+
+public sealed record CompraDeProductoDto(
+    Guid VentaId, DateTime FechaUtc, Guid ClienteId, string Cliente, decimal Cantidad, decimal PrecioUnitario, decimal Total);
+
+public sealed record CompradoresProductoDto(
+    PeriodoDto Periodo, Guid ProductoId, string Producto, string Sku, decimal Unidades, decimal Total,
+    IReadOnlyList<CompradorDto> Clientes, IReadOnlyList<CompraDeProductoDto> Operaciones, bool DetalleIncompleto);
+
 /// <summary>Rangos rápidos del selector de período del dashboard.</summary>
 public enum RangoRapido
 {

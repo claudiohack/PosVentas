@@ -99,6 +99,10 @@
                             {
                                 <span class="badge alerta" title="Stock actual menor o igual al mínimo">Stock bajo</span>
                             }
+                            @if (Sesion.Tiene(Permisos.ReportesVer))
+                            {
+                                <br /><a class="enlace-chico" href="reportes/compradores?producto=@p.Id">¿Quién lo compró?</a>
+                            }
                         </td>
                         <td>@p.Categoria</td>
                         <td class="num">@p.PrecioCompra.ToString("N2")</td>
@@ -224,6 +228,8 @@
     }
     private string? buscar;
     private bool soloStockBajo;
+    /// <summary>?stock=bajo abre la lista filtrada (enlace del Dashboard).</summary>
+    [SupplyParameterFromQuery(Name = "stock")] public string? FiltroStock { get; set; }
     private int cantidadStockBajo;
     private Guid? editandoMinimo;
     private decimal nuevoMinimo;
@@ -239,6 +245,7 @@
             return;
         }
 
+        soloStockBajo = string.Equals(FiltroStock, "bajo", StringComparison.OrdinalIgnoreCase);
         await CargarAsync();
     }
 

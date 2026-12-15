@@ -353,6 +353,12 @@ public sealed class PosVentasApi(HttpClient http, SesionService sesion)
     public Task<ReporteCierresCajaDto> ObtenerReporteCajasAsync(DateOnly desde, DateOnly hasta, CancellationToken ct = default) =>
         EnviarAsync<ReporteCierresCajaDto>(HttpMethod.Get, $"api/reportes/cajas?{Periodo(desde, hasta)}", null, ct);
 
+    public Task<RankingClientesDto> ObtenerRankingClientesAsync(DateOnly desde, DateOnly hasta, int top, CancellationToken ct = default) =>
+        EnviarAsync<RankingClientesDto>(HttpMethod.Get, $"api/reportes/clientes?{Periodo(desde, hasta)}&top={top}", null, ct);
+
+    public Task<CompradoresProductoDto> ObtenerCompradoresProductoAsync(Guid productoId, DateOnly desde, DateOnly hasta, CancellationToken ct = default) =>
+        EnviarAsync<CompradoresProductoDto>(HttpMethod.Get, $"api/reportes/productos/{productoId}/compradores?{Periodo(desde, hasta)}", null, ct);
+
     public Task<ReporteVentasPorUsuarioDto> ObtenerReporteUsuariosAsync(DateOnly desde, DateOnly hasta, CancellationToken ct = default) =>
         EnviarAsync<ReporteVentasPorUsuarioDto>(HttpMethod.Get, $"api/reportes/usuarios?{Periodo(desde, hasta)}", null, ct);
 

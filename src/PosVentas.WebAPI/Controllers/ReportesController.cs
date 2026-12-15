@@ -52,6 +52,23 @@ public sealed class ReportesController(ISender mediator) : ControllerBase
         [FromQuery] DateOnly? desde, [FromQuery] DateOnly? hasta, [FromQuery] Guid? cajaId, CancellationToken ct)
         => Ok(await mediator.Send(new GetReporteCierresCajaQuery(desde, hasta, cajaId), ct));
 
+    /// <summary>Clientes que más compraron en el período, por monto. El consumidor final sin identificar va aparte.</summary>
+    [HttpGet("clientes")]
+    [AutorizarPermiso(Permisos.ReportesVer)]
+    [ProducesResponseType<RankingClientesDto>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<RankingClientesDto>> Clientes(
+        [FromQuery] DateOnly? desde, [FromQuery] DateOnly? hasta, [FromQuery] int top = 20, CancellationToken ct = default)
+        => Ok(await mediator.Send(new GetRankingClientesQuery(desde, hasta, top), ct));
+
+    /// <summary>Quién compró un artículo en el período: resumen por cliente y detalle de cada venta.</summary>
+    [HttpGet("productos/{productoId:guid}/compradores")]
+    [AutorizarPermiso(Permisos.ReportesVer)]
+    [ProducesResponseType<CompradoresProductoDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<CompradoresProductoDto>> Compradores(
+        Guid productoId, [FromQuery] DateOnly? desde, [FromQuery] DateOnly? hasta, CancellationToken ct)
+        => Ok(await mediator.Send(new GetCompradoresProductoQuery(productoId, desde, hasta), ct));
+
     /// <summary>Ventas y cobros por usuario en el período: para rendir la caja de cada uno.</summary>
     [HttpGet("usuarios")]
     [AutorizarPermiso(Permisos.ReportesVer)]
