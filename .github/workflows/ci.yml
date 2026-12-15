@@ -1,12 +1,12 @@
-# Integración continua de PosVentas: en cada PR a main (y en cada merge) compila la solución sin advertencias
+# Integración continua de PosVentas: en cada PR a main o a una rama version-* (y en cada merge) compila la solución sin advertencias
 # y corre todos los tests de integración contra un SQL Server efímero (contenedor de servicio).
 name: CI
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, "version-*"]
   push:
-    branches: [main]
+    branches: [main, "version-*"]
   workflow_dispatch:
 
 # Un push nuevo al mismo PR cancela la corrida anterior (no tiene sentido terminar de probar código viejo).
