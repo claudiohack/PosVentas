@@ -17,6 +17,7 @@ public static class Permisos
     public const string ClientesGestionar = "clientes.gestionar";
     public const string ClientesCobrar = "clientes.cobrar";
     public const string ProductosConsultar = "productos.consultar";
+    public const string ProductosVerCostos = "productos.ver-costos";
     public const string ProductosGestionar = "productos.gestionar";
     public const string ProductosStockMinimo = "productos.stock-minimo";
     public const string ProductosExportar = "productos.exportar";

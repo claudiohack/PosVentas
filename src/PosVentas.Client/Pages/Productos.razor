@@ -72,7 +72,10 @@
                     <th>SKU</th>
                     <th>Nombre</th>
                     <th>Categoría</th>
-                    <th class="num">Costo</th>
+                    @if (VerCostos)
+                    {
+                        <th class="num">Costo</th>
+                    }
                     <th class="num">Precio neto</th>
                     <th class="num">IVA %</th>
                     <th class="num">Stock</th>
@@ -105,7 +108,10 @@
                             }
                         </td>
                         <td>@p.Categoria</td>
-                        <td class="num">@p.PrecioCompra.ToString("N2")</td>
+                        @if (VerCostos)
+                        {
+                            <td class="num">@p.PrecioCompra?.ToString("N2")</td>
+                        }
                         <td class="num">@p.Moneda @p.PrecioVenta.ToString("N2")</td>
                         <td class="num">@p.PorcentajeIva.ToString("0.##")</td>
                         <td class="num @(p.StockBajo ? "faltante" : null)">@p.StockActual.ToString("0.###")</td>
@@ -230,6 +236,8 @@
     }
     private string? buscar;
     private bool soloStockBajo;
+    /// <summary>Mismo criterio que la API (VisibilidadCostos): sin permiso, el costo no viene.</summary>
+    private bool VerCostos => Sesion.TieneAlguno(Permisos.ProductosVerCostos, Permisos.ProductosGestionar, Permisos.ComprasRegistrar);
     /// <summary>?stock=bajo abre la lista filtrada (enlace del Dashboard).</summary>
     [SupplyParameterFromQuery(Name = "stock")] public string? FiltroStock { get; set; }
     private int cantidadStockBajo;

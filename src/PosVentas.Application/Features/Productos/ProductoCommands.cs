@@ -262,7 +262,7 @@ public sealed class ActualizarProductoCommandHandler(IApplicationDbContext db, R
 
         await db.SaveChangesAsync(ct); // RowVersion: si una venta tocó el producto en el medio, 409
         await db.Categorias.Where(c => c.Id == producto.CategoriaId).LoadAsync(ct);
-        return ProductoMapper.ToDto(producto);
+        return ProductoMapper.ToDto(producto, conCostos: true); // gestionar productos incluye ver costos
     }
 }
 
@@ -287,6 +287,6 @@ public sealed class CambiarEstadoProductoCommandHandler(IApplicationDbContext db
                 nameof(Producto), producto.Id,
                 $"Producto '{producto.Nombre}' (SKU {producto.Sku}) {(request.Activo ? "reactivado" : "dado de baja")}.");
         await db.SaveChangesAsync(ct);
-        return ProductoMapper.ToDto(producto);
+        return ProductoMapper.ToDto(producto, conCostos: true); // gestionar productos incluye ver costos
     }
 }
