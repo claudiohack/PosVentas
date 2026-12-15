@@ -54,7 +54,7 @@ else
                                     <span class="badge alerta">Stock bajo</span>
                                 }
                             </span>
-                            <span class="num">costo @Pesos(p.PrecioCompra)</span>
+                            <span class="num">costo @Pesos(p.PrecioCompra ?? 0m)</span>
                             <button class="btn-agregar" @onclick="() => Agregar(p)">+ Agregar</button>
                         </li>
                     }

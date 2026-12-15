@@ -56,13 +56,17 @@ public sealed record ResultadoImportacionDto(
 [RequierePermiso(Permisos.ProductosExportar)]
 public sealed record ExportarProductosQuery : IRequest<ArchivoGeneradoDto>;
 
-public sealed class ExportarProductosQueryHandler(IApplicationDbContext db, IPlanillaProductos planilla)
+public sealed class ExportarProductosQueryHandler(IApplicationDbContext db, IPlanillaProductos planilla, ICurrentUserService usuario)
     : IRequestHandler<ExportarProductosQuery, ArchivoGeneradoDto>
 {
     public const string TipoXlsx = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
     public async Task<ArchivoGeneradoDto> Handle(ExportarProductosQuery request, CancellationToken ct)
     {
+        // La planilla lleva costos y márgenes
+        if (!VisibilidadCostos.PuedeVer(usuario))
+            throw new AccesoDenegadoException("Para exportar el catálogo necesitás el permiso de ver costos y ganancia.");
+
         // Incluye los dados de baja: la planilla es también el respaldo completo del catálogo.
         var productos = await db.Productos.AsNoTracking().Include(p => p.Categoria)
             .OrderBy(p => p.Categoria!.OrdenDisplay).ThenBy(p => p.Categoria!.Nombre).ThenBy(p => p.Nombre)

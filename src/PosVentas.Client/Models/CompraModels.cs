@@ -99,7 +99,7 @@ public sealed class RenglonCompra(ProductoDto producto)
 {
     public ProductoDto Producto { get; } = producto;
     public decimal Cantidad { get; set; } = 1;
-    public decimal CostoUnitario { get; set; } = producto.PrecioCompra;
+    public decimal CostoUnitario { get; set; } = producto.PrecioCompra ?? 0m;
     public decimal Subtotal => decimal.Round(Cantidad * CostoUnitario, 2, MidpointRounding.AwayFromZero);
 }
 

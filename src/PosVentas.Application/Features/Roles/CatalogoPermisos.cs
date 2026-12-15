@@ -31,6 +31,8 @@ public static class CatalogoPermisos
         new("Catálogo",
         [
             new(Permisos.ProductosConsultar, "Consultar productos", "Ver productos, categorías, precios y stock."),
+            new(Permisos.ProductosVerCostos, "Ver costos y ganancia",
+                "Ver el costo y el % de ganancia de los artículos. Quien gestiona productos o registra compras los ve igual."),
             new(Permisos.ProductosGestionar, "Gestionar productos", "Crear, editar, dar de baja productos y ajustar stock."),
             new(Permisos.ProductosStockMinimo, "Configurar stock mínimo", "Cambiar el umbral de alerta de stock bajo."),
             new(Permisos.ProductosExportar, "Exportar productos", "Descargar el catálogo en Excel."),

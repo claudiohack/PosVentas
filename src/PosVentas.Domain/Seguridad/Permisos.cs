@@ -30,6 +30,8 @@ public static class Permisos
 
     // Catálogo
     public const string ProductosConsultar = "productos.consultar";
+    /// <summary>Costo y % de ganancia de los artículos, y margen de la venta en el mostrador.</summary>
+    public const string ProductosVerCostos = "productos.ver-costos";
     public const string ProductosGestionar = "productos.gestionar";
     public const string ProductosStockMinimo = "productos.stock-minimo";
     public const string ProductosExportar = "productos.exportar";
@@ -56,7 +58,7 @@ public static class Permisos
         VentasRegistrar, VentasConsultar, VentasAnular,
         CajaOperar, CajaCerrar,
         ClientesConsultar, ClientesGestionar, ClientesCobrar,
-        ProductosConsultar, ProductosGestionar, ProductosStockMinimo, ProductosExportar, ProductosImportar, CategoriasGestionar,
+        ProductosConsultar, ProductosVerCostos, ProductosGestionar, ProductosStockMinimo, ProductosExportar, ProductosImportar, CategoriasGestionar,
         ComprasConsultar, ComprasRegistrar, ProveedoresConsultar, ProveedoresGestionar,
         ReportesVer,
         UsuariosGestionar, RolesGestionar, FacturacionConfigurar, AuditoriaConsultar
@@ -90,7 +92,7 @@ public static class RolesSistema
         .. PermisosCajero,
         Permisos.VentasAnular,
         Permisos.CajaCerrar,
-        Permisos.ProductosStockMinimo, Permisos.ProductosExportar,
+        Permisos.ProductosVerCostos, Permisos.ProductosStockMinimo, Permisos.ProductosExportar,
         Permisos.ComprasConsultar, Permisos.ComprasRegistrar,
         Permisos.ProveedoresConsultar, Permisos.ProveedoresGestionar,
         Permisos.ReportesVer
