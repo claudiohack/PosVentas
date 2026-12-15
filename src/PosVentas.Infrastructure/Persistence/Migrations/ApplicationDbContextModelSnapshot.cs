@@ -964,6 +964,9 @@ namespace PosVentas.Infrastructure.Persistence.Migrations
                         .HasPrecision(5, 2)
                         .HasColumnType("decimal(5,2)");
 
+                    b.Property<Guid>("ProveedorId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
                         .IsRequired()
@@ -1027,6 +1030,8 @@ namespace PosVentas.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("CategoriaId");
 
+                    b.HasIndex("ProveedorId");
+
                     b.HasIndex("TenantId", "CodigoBarras")
                         .IsUnique()
                         .HasFilter("[CodigoBarras] IS NOT NULL");
@@ -1047,7 +1052,6 @@ namespace PosVentas.Infrastructure.Persistence.Migrations
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("Cuit")
-                        .IsRequired()
                         .HasMaxLength(11)
                         .HasColumnType("nchar(11)")
                         .IsFixedLength();
@@ -1059,6 +1063,9 @@ namespace PosVentas.Infrastructure.Persistence.Migrations
                     b.Property<string>("Email")
                         .HasMaxLength(150)
                         .HasColumnType("nvarchar(150)");
+
+                    b.Property<bool>("EsGenerico")
+                        .HasColumnType("bit");
 
                     b.Property<bool>("EstaActivo")
                         .HasColumnType("bit");
@@ -1084,9 +1091,14 @@ namespace PosVentas.Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("TenantId", "Cuit")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("[Cuit] IS NOT NULL");
 
                     b.HasIndex("TenantId", "RazonSocial");
+
+                    b.HasIndex(new[] { "TenantId" }, "UX_Proveedores_Generico")
+                        .IsUnique()
+                        .HasFilter("[EsGenerico] = 1");
 
                     b.ToTable("Proveedores", (string)null);
                 });
@@ -1979,6 +1991,12 @@ namespace PosVentas.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("PosVentas.Domain.Entities.Proveedor", "Proveedor")
+                        .WithMany()
+                        .HasForeignKey("ProveedorId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("PosVentas.Domain.Entities.Comercio", null)
                         .WithMany()
                         .HasForeignKey("TenantId")
@@ -1986,6 +2004,8 @@ namespace PosVentas.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Categoria");
+
+                    b.Navigation("Proveedor");
                 });
 
             modelBuilder.Entity("PosVentas.Domain.Entities.Proveedor", b =>

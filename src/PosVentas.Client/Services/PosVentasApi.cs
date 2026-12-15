@@ -163,7 +163,7 @@ public sealed class PosVentasApi(HttpClient http, SesionService sesion)
         {
             f.Sku, f.Nombre, f.CodigoBarras, f.PrecioCompra, moneda = "ARS", f.PorcentajeGanancia,
             precioVenta = f.FijarPrecio ? f.PrecioVenta : (decimal?)null, f.PorcentajeIva, f.CategoriaId,
-            f.VenderSinStock, f.StockMinimo, f.StockInicial, f.Icono, f.EsFavorito
+            f.VenderSinStock, f.StockMinimo, f.StockInicial, f.Icono, f.EsFavorito, f.ProveedorId
         }, ct);
 
     public Task<ProductoDto> ActualizarProductoAsync(Guid id, ProductoFormulario f, CancellationToken ct = default) =>
@@ -171,8 +171,12 @@ public sealed class PosVentasApi(HttpClient http, SesionService sesion)
         {
             f.Sku, f.Nombre, f.CodigoBarras, f.CategoriaId, f.PrecioCompra, f.PorcentajeGanancia,
             precioVenta = f.FijarPrecio ? f.PrecioVenta : (decimal?)null, f.PorcentajeIva, f.VenderSinStock, f.StockMinimo,
-            f.Icono, f.EsFavorito
+            f.Icono, f.EsFavorito, f.ProveedorId
         }, ct);
+
+    /// <summary>Proveedores activos para elegir en el artículo (el general primero).</summary>
+    public Task<List<ProveedorOpcionDto>> ObtenerProveedoresParaProductosAsync(CancellationToken ct = default) =>
+        EnviarAsync<List<ProveedorOpcionDto>>(HttpMethod.Get, "api/productos/proveedores", null, ct);
 
     /// <summary>Favoritos activos para la grilla de acceso rápido del mostrador.</summary>
     public Task<List<ProductoDto>> ObtenerProductosFavoritosAsync(CancellationToken ct = default) =>

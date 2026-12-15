@@ -41,6 +41,9 @@ public sealed class ProductoFormulario
 
     public Guid CategoriaId { get; set; }
 
+    /// <summary>Proveedor habitual; null = el proveedor general.</summary>
+    public Guid? ProveedorId { get; set; }
+
     [Range(0, 1_000_000_000, ErrorMessage = "El costo no puede ser negativo.")]
     public decimal PrecioCompra { get; set; }
 
@@ -83,6 +86,7 @@ public sealed class ProductoFormulario
         Nombre = p.Nombre,
         CodigoBarras = p.CodigoBarras,
         CategoriaId = p.CategoriaId,
+        ProveedorId = p.ProveedorId,
         PrecioCompra = p.PrecioCompra,
         PorcentajeGanancia = p.PorcentajeGanancia,
         PrecioVenta = p.PrecioVenta,

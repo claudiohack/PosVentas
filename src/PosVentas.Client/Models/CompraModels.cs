@@ -12,14 +12,19 @@ public enum FormaPagoCompra
 public sealed record ProveedorDto(
     Guid Id,
     string RazonSocial,
-    string Cuit,
+    string? Cuit,
     string? Telefono,
     string? Email,
     string? Direccion,
-    bool EstaActivo)
+    bool EstaActivo,
+    bool EsGenerico = false)
 {
-    /// <summary>CUIT con guiones: 30-71234567-9.</summary>
-    public string CuitFormateado => Cuit.Length == 11 ? $"{Cuit[..2]}-{Cuit[2..10]}-{Cuit[10..]}" : Cuit;
+    /// <summary>CUIT con guiones: 30-71234567-9. Vacío en el proveedor general.</summary>
+    public string CuitFormateado => Cuit is null ? string.Empty
+        : Cuit.Length == 11 ? $"{Cuit[..2]}-{Cuit[2..10]}-{Cuit[10..]}" : Cuit;
+
+    /// <summary>Nombre para listas desplegables: con el CUIT si tiene.</summary>
+    public string Descripcion => Cuit is null ? RazonSocial : $"{RazonSocial} ({CuitFormateado})";
 }
 
 public sealed class ProveedorFormulario

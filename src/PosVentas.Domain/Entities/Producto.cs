@@ -33,6 +33,9 @@ public sealed class Producto : TenantEntity
 
     public Guid CategoriaId { get; private set; }
     public Categoria? Categoria { get; private set; }
+    /// <summary>Proveedor habitual del artículo (obligatorio; si no se elige, el proveedor general del comercio).</summary>
+    public Guid ProveedorId { get; private set; }
+    public Proveedor? Proveedor { get; private set; }
 
     /// <summary>Ícono opcional para el mostrador: un emoji (texto corto, sin archivos). Null = se muestra la inicial.</summary>
     public string? Icono { get; private set; }
@@ -55,6 +58,7 @@ public sealed class Producto : TenantEntity
         decimal porcentajeGanancia,
         decimal porcentajeIva,
         Guid categoriaId,
+        Guid proveedorId,
         bool venderSinStock,
         decimal stockMinimo = 0)
     {
@@ -63,6 +67,7 @@ public sealed class Producto : TenantEntity
         producto.ActualizarDatosBasicos(sku, nombre, porcentajeIva);
         producto.AsignarPreciosYMargen(precioCompra, porcentajeGanancia);
         producto.CambiarCategoria(categoriaId);
+        producto.CambiarProveedor(proveedorId);
         producto.ConfigurarVentaSinStock(venderSinStock);
         return producto;
     }
@@ -147,6 +152,14 @@ public sealed class Producto : TenantEntity
         if (categoriaId == Guid.Empty)
             throw new DomainException("La categoría es obligatoria.");
         CategoriaId = categoriaId;
+        MarcarModificado();
+    }
+
+    public void CambiarProveedor(Guid proveedorId)
+    {
+        if (proveedorId == Guid.Empty)
+            throw new DomainException("El proveedor es obligatorio.");
+        ProveedorId = proveedorId;
         MarcarModificado();
     }
 

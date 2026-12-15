@@ -63,6 +63,11 @@ internal sealed class ProductoConfiguration : IEntityTypeConfiguration<Producto>
             .HasForeignKey(p => p.CategoriaId)
             .OnDelete(DeleteBehavior.Restrict);
 
+        builder.HasOne(p => p.Proveedor)
+            .WithMany()
+            .HasForeignKey(p => p.ProveedorId)
+            .OnDelete(DeleteBehavior.Restrict);
+
         // SKU único por comercio (dos comercios pueden usar el mismo código)
         builder.HasIndex(p => new { p.TenantId, p.Sku }).IsUnique();
 

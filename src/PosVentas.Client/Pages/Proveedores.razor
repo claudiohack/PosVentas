@@ -52,7 +52,14 @@ else
                     @foreach (var p in proveedores)
                     {
                         <tr class="@(p.EstaActivo ? null : "inactivo")">
-                            <td>@p.RazonSocial<br /><small>@p.Direccion</small></td>
+                            <td>
+                                @p.RazonSocial
+                                @if (p.EsGenerico)
+                                {
+                                    <span class="badge" title="Lo reciben los artículos a los que no se les eligió proveedor. No se edita ni se da de baja.">General</span>
+                                }
+                                <br /><small>@p.Direccion</small>
+                            </td>
                             <td>@p.CuitFormateado</td>
                             <td>@p.Telefono</td>
                             <td>@p.Email</td>
@@ -62,10 +69,13 @@ else
                                 {
                                     <a href="compras?proveedor=@p.Id">Cargar compra</a>
                                 }
-                                <button class="btn-secundario" @onclick="() => AbrirModal(p)">Editar</button>
-                                <button class="btn-secundario" disabled="@procesando" @onclick="() => CambiarEstadoAsync(p)">
-                                    @(p.EstaActivo ? "Dar de baja" : "Reactivar")
-                                </button>
+                                @if (!p.EsGenerico)
+                                {
+                                    <button class="btn-secundario" @onclick="() => AbrirModal(p)">Editar</button>
+                                    <button class="btn-secundario" disabled="@procesando" @onclick="() => CambiarEstadoAsync(p)">
+                                        @(p.EstaActivo ? "Dar de baja" : "Reactivar")
+                                    </button>
+                                }
                             </td>
                         </tr>
                     }

@@ -22,6 +22,15 @@
                 </InputSelect>
             </label>
             <label>
+                Proveedor
+                <InputSelect @bind-Value="f.ProveedorId">
+                    @foreach (var p in Proveedores)
+                    {
+                        <option value="@p.Id">@p.RazonSocial</option>
+                    }
+                </InputSelect>
+            </label>
+            <label>
                 IVA
                 <InputSelect @bind-Value="f.PorcentajeIva">
                     @foreach (var a in ProductoFormulario.AlicuotasIva)
@@ -86,6 +95,7 @@
 @code {
     [Parameter] public ProductoDto? Producto { get; set; }
     [Parameter, EditorRequired] public IReadOnlyList<CategoriaDto> Categorias { get; set; } = [];
+    [Parameter, EditorRequired] public IReadOnlyList<ProveedorOpcionDto> Proveedores { get; set; } = [];
     [Parameter] public EventCallback<ProductoDto> OnGuardado { get; set; }
     [Parameter] public EventCallback OnCancelar { get; set; }
 
@@ -98,6 +108,9 @@
         f = Producto is null ? new ProductoFormulario() : ProductoFormulario.Desde(Producto);
         if (f.CategoriaId == Guid.Empty && Categorias.Count > 0)
             f.CategoriaId = Categorias[0].Id;
+        // Sin proveedor elegido (o uno dado de baja): el general, que viene primero
+        if (Proveedores.Count > 0 && (f.ProveedorId is null || Proveedores.All(p => p.Id != f.ProveedorId)))
+            f.ProveedorId = Proveedores[0].Id;
     }
 
     private async Task GuardarAsync()

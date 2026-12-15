@@ -26,7 +26,8 @@ public sealed record CrearProductoCommand(
     decimal StockInicial = 0,
     decimal? PrecioVenta = null,
     string? Icono = null,
-    bool EsFavorito = false) : IRequest<Guid>, IDatosProducto;
+    bool EsFavorito = false,
+    Guid? ProveedorId = null) : IRequest<Guid>, IDatosProducto;
 
 /// <summary>Datos de precio y clasificación comunes al alta y a la edición.</summary>
 public interface IDatosProducto
@@ -79,6 +80,21 @@ internal static class ReglasProducto
             throw new NotFoundException(nameof(Categoria), categoriaId);
     }
 
+    /// <summary>Proveedor elegido (activo, del comercio) o, si no se eligió, el proveedor general.</summary>
+    public static async Task<Guid> ResolverProveedorAsync(IApplicationDbContext db, Guid? proveedorId, CancellationToken ct)
+    {
+        if (proveedorId is not { } id)
+            return await ProveedorGenericoAsync(db, ct);
+        // Un proveedor de otro comercio no es visible por el filtro global: responde 404.
+        if (!await db.Proveedores.AnyAsync(p => p.Id == id && p.EstaActivo, ct))
+            throw new NotFoundException(nameof(Proveedor), id);
+        return id;
+    }
+
+    public static async Task<Guid> ProveedorGenericoAsync(IApplicationDbContext db, CancellationToken ct) =>
+        await db.Proveedores.Where(p => p.EsGenerico).Select(p => (Guid?)p.Id).SingleOrDefaultAsync(ct)
+        ?? throw new Domain.Common.DomainException("Falta el proveedor general del comercio. Avisale a HS Tech.");
+
     public static async Task ExigirIdentificadoresLibresAsync(IApplicationDbContext db, Sku sku, string? codigoBarras, Guid? exceptoId, CancellationToken ct)
     {
         if (await db.Productos.AnyAsync(p => p.Sku == sku && p.Id != exceptoId, ct))
@@ -118,6 +134,7 @@ public sealed class CrearProductoCommandHandler(IApplicationDbContext db, Regist
     {
         await ReglasProducto.ExigirCategoriaActivaAsync(db, request.CategoriaId, cancellationToken);
         await ReglasPlan.ExigirCupoProductosAsync(db, suscripcion, cancellationToken);
+        var proveedorId = await ReglasProducto.ResolverProveedorAsync(db, request.ProveedorId, cancellationToken);
 
         var sku = Sku.Crear(request.Sku);
         var codigoBarras = Producto.NormalizarCodigoBarras(request.CodigoBarras);
@@ -131,6 +148,7 @@ public sealed class CrearProductoCommandHandler(IApplicationDbContext db, Regist
             request.PorcentajeGanancia,
             request.PorcentajeIva,
             request.CategoriaId,
+            proveedorId,
             request.VenderSinStock,
             request.StockMinimo);
         producto.AsignarCodigoBarras(codigoBarras);
@@ -196,7 +214,8 @@ public sealed record ActualizarProductoCommand(
     bool VenderSinStock,
     decimal StockMinimo,
     string? Icono = null,
-    bool EsFavorito = false) : IRequest<ProductoDto>, IDatosProducto;
+    bool EsFavorito = false,
+    Guid? ProveedorId = null) : IRequest<ProductoDto>, IDatosProducto;
 
 public sealed class ActualizarProductoCommandValidator : AbstractValidator<ActualizarProductoCommand>
 {
@@ -216,6 +235,9 @@ public sealed class ActualizarProductoCommandHandler(IApplicationDbContext db, R
 
         if (r.CategoriaId != producto.CategoriaId)
             await ReglasProducto.ExigirCategoriaActivaAsync(db, r.CategoriaId, ct);
+        // Sin proveedor en el pedido se conserva el actual (clientes anteriores a este campo)
+        if (r.ProveedorId is { } proveedorId && proveedorId != producto.ProveedorId)
+            producto.CambiarProveedor(await ReglasProducto.ResolverProveedorAsync(db, proveedorId, ct));
 
         var sku = Sku.Crear(r.Sku);
         var codigoBarras = Producto.NormalizarCodigoBarras(r.CodigoBarras);

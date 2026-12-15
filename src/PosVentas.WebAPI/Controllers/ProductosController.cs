@@ -87,7 +87,17 @@ public sealed class ProductosController(ISender mediator) : ControllerBase
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<ActionResult<ProductoDto>> Actualizar(Guid id, ActualizarProductoRequest r, CancellationToken ct)
         => Ok(await mediator.Send(new ActualizarProductoCommand(id, r.Sku, r.Nombre, r.CodigoBarras, r.CategoriaId, r.PrecioCompra,
-            r.PorcentajeGanancia, r.PrecioVenta, r.PorcentajeIva, r.VenderSinStock, r.StockMinimo, r.Icono, r.EsFavorito), ct));
+            r.PorcentajeGanancia, r.PrecioVenta, r.PorcentajeIva, r.VenderSinStock, r.StockMinimo, r.Icono, r.EsFavorito, r.ProveedorId), ct));
+
+    /// <summary>
+    /// Proveedores activos para elegir en el alta y la edición de artículos (solo nombre). No exige el módulo de
+    /// compras: el proveedor del artículo se elige aunque el plan no incluya compras.
+    /// </summary>
+    [HttpGet("proveedores")]
+    [AutorizarPermiso(Permisos.ProductosGestionar)]
+    [ProducesResponseType<IReadOnlyList<ProveedorOpcionDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<ProveedorOpcionDto>>> Proveedores(CancellationToken ct)
+        => Ok(await mediator.Send(new ObtenerProveedoresParaProductosQuery(), ct));
 
     /// <summary>Activa o da de baja (lógica) el producto. Uno dado de baja no se vende ni se compra.</summary>
     [HttpPatch("{id:guid}/estado")]
@@ -135,7 +145,7 @@ public sealed class ProductosController(ISender mediator) : ControllerBase
     public sealed record ActualizarProductoRequest(
         string Sku, string Nombre, string? CodigoBarras, Guid CategoriaId, decimal PrecioCompra, decimal PorcentajeGanancia,
         decimal? PrecioVenta, decimal PorcentajeIva, bool VenderSinStock, decimal StockMinimo,
-        string? Icono = null, bool EsFavorito = false);
+        string? Icono = null, bool EsFavorito = false, Guid? ProveedorId = null);
     public sealed record EstadoProductoRequest(bool Activo);
     public sealed record IngresarStockRequest(decimal Cantidad);
     public sealed record StockMinimoRequest(decimal StockMinimo);
