@@ -89,6 +89,29 @@ public sealed partial class Comercio : Entity<Guid>
         return comercio;
     }
 
+    /// <summary>
+    /// Identificador sugerido a partir del nombre: minúsculas, sin acentos, guiones en lugar de espacios y símbolos.
+    /// Deja lugar para un sufijo ("-12") si ya está en uso. Muy corto se completa con "-pos".
+    /// </summary>
+    public static string SugerirSlug(string? nombre)
+    {
+        var sinAcentos = new string((nombre ?? string.Empty).Normalize(System.Text.NormalizationForm.FormD)
+            .Where(c => System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c) != System.Globalization.UnicodeCategory.NonSpacingMark)
+            .ToArray()).ToLowerInvariant();
+        var sb = new System.Text.StringBuilder();
+        foreach (var c in sinAcentos)
+        {
+            if (char.IsAsciiLetterOrDigit(c)) sb.Append(c);
+            else if (sb.Length > 0 && sb[^1] != '-') sb.Append('-');
+        }
+        var slug = sb.ToString().Trim('-');
+        if (slug.Length > LongitudMaximaSlug - 4)
+            slug = slug[..(LongitudMaximaSlug - 4)].TrimEnd('-');
+        if (slug.Length == 0)
+            return "mi-comercio";
+        return slug.Length < 3 ? $"{slug}-pos" : slug;
+    }
+
     public static string NormalizarSlug(string? slug)
     {
         var valor = (slug ?? string.Empty).Trim().ToLowerInvariant();
