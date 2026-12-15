@@ -115,6 +115,7 @@ internal static class AltaComercio
         db.Usuarios.Add(admin);
         db.Clientes.Add(Cliente.CrearConsumidorFinalGenerico());
         db.Categorias.Add(Categoria.Crear("General", "Categoría por defecto", 0));
+        db.Proveedores.Add(Proveedor.CrearGenerico());
         db.Cajas.Add(Caja.Crear("Caja Principal"));
         admin.RegistrarLogin();
 

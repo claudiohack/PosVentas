@@ -173,7 +173,8 @@ public sealed class ComprasYProveedoresTests(PosVentasApiFactory factory)
         var proveedor = await CrearProveedorAsync(a);
         var producto = await a.CrearProductoOkAsync("SKU-BAJA", precioCompra: 100m);
 
-        var conGuiones = $"{proveedor.Cuit[..2]}-{proveedor.Cuit[2..10]}-{proveedor.Cuit[10..]}";
+        var cuit = proveedor.Cuit!;
+        var conGuiones = $"{cuit[..2]}-{cuit[2..10]}-{cuit[10..]}";
         var repetido = await a.Http.PostAsJsonAsync("/api/proveedores", DatosProveedor("Otra razón social", conGuiones));
         Assert.Equal(HttpStatusCode.Conflict, repetido.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await a.Http.PostAsJsonAsync("/api/proveedores", DatosProveedor("CUIT corto", "123"))).StatusCode);

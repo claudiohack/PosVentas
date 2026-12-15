@@ -142,7 +142,7 @@
 
 @if (mostrarModal)
 {
-    <ProductoModal Producto="editado" Categorias="categorias" OnGuardado="AlGuardarAsync" OnCancelar="() => mostrarModal = false" />
+    <ProductoModal Producto="editado" Categorias="categorias" Proveedores="proveedores" OnGuardado="AlGuardarAsync" OnCancelar="() => mostrarModal = false" />
 }
 
 @if (mostrarImportacion)
@@ -184,6 +184,7 @@
 
     private List<ProductoDto>? productos;
     private List<CategoriaDto> categorias = [];
+    private List<ProveedorOpcionDto> proveedores = [];
     private ProductoDto? editado;
     private bool mostrarModal;
     private bool incluirInactivos;
@@ -195,6 +196,7 @@
         try
         {
             categorias = await Api.ObtenerCategoriasAsync();
+            proveedores = await Api.ObtenerProveedoresParaProductosAsync();
         }
         catch (ApiException ex)
         {

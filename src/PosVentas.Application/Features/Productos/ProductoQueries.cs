@@ -95,7 +95,25 @@ internal static class ProductoMapper
         p.EstaActivo,
         p.CodigoBarras,
         p.Icono,
-        p.EsFavorito);
+        p.EsFavorito,
+        p.ProveedorId);
+}
+
+// ---------- Proveedores para elegir en el artículo ----------
+
+public sealed record ProveedorOpcionDto(Guid Id, string RazonSocial, bool EsGenerico);
+
+/// <summary>Proveedores activos, el general primero.</summary>
+public sealed record ObtenerProveedoresParaProductosQuery : IRequest<IReadOnlyList<ProveedorOpcionDto>>;
+
+public sealed class ObtenerProveedoresParaProductosQueryHandler(IApplicationDbContext db)
+    : IRequestHandler<ObtenerProveedoresParaProductosQuery, IReadOnlyList<ProveedorOpcionDto>>
+{
+    public async Task<IReadOnlyList<ProveedorOpcionDto>> Handle(ObtenerProveedoresParaProductosQuery request, CancellationToken ct) =>
+        await db.Proveedores.AsNoTracking().Where(p => p.EstaActivo)
+            .OrderByDescending(p => p.EsGenerico).ThenBy(p => p.RazonSocial)
+            .Select(p => new ProveedorOpcionDto(p.Id, p.RazonSocial, p.EsGenerico))
+            .ToListAsync(ct);
 }
 
 // ---------- Acceso rápido del mostrador ----------

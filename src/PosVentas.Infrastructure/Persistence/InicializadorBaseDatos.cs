@@ -73,6 +73,7 @@ public static class InicializadorBaseDatos
         db.Roles.AddRange(roles);
         db.Usuarios.Add(Usuario.Crear(opciones.AdminNombre, opciones.AdminUsuario, hasher.Hash(opciones.AdminPassword), roles.Single(r => r.EsAdministrador)));
         db.Clientes.Add(Cliente.CrearConsumidorFinalGenerico());
+        db.Proveedores.Add(Proveedor.CrearGenerico());
         await db.SaveChangesAsync(ct);
 
         logger.LogInformation("Comercio operador de la plataforma '{Slug}' creado con el administrador '{Usuario}'.", comercio.Slug, opciones.AdminUsuario);

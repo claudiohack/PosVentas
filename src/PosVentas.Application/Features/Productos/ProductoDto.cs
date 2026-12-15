@@ -18,4 +18,5 @@ public sealed record ProductoDto(
     bool EstaActivo,
     string? CodigoBarras = null,
     string? Icono = null,
-    bool EsFavorito = false);
+    bool EsFavorito = false,
+    Guid? ProveedorId = null);

@@ -94,7 +94,7 @@ else
                     <option value="@Guid.Empty">Elegí un proveedor…</option>
                     @foreach (var p in proveedores)
                     {
-                        <option value="@p.Id">@p.RazonSocial (@p.CuitFormateado)</option>
+                        <option value="@p.Id">@p.Descripcion</option>
                     }
                 </select>
             </label>
