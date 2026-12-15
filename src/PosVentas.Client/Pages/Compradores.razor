@@ -1,0 +1,276 @@
+@page "/reportes/compradores"
+@inject PosVentasApi Api
+@inject SesionService Sesion
+@inject NavigationManager Navegacion
+
+<PageTitle>¿Quién compró? · PosVentas</PageTitle>
+
+<div class="encabezado">
+    <h1>¿Quién compró?</h1>
+    @if (Sesion.Tiene(Permisos.ReportesVer))
+    {
+        <div class="selector-periodo" role="group" aria-label="Período">
+            @foreach (var (rango, texto) in Rangos)
+            {
+                <button class="btn-secundario @(rangoActual == rango ? "activo" : null)" aria-pressed="@(rangoActual == rango)"
+                        @onclick="() => ElegirAsync(rango)">@texto</button>
+            }
+        </div>
+    }
+</div>
+
+@if (!Sesion.Tiene(Permisos.ReportesVer))
+{
+    <section class="tarjeta"><p>Este reporte está disponible para supervisores y administradores.</p></section>
+}
+else
+{
+    @if (rangoActual == Rango.Personalizado)
+    {
+        <form class="fila-form tarjeta" @onsubmit="CargarReporteAsync">
+            <label>Desde <input type="date" @bind="desde" max="@hasta.ToString("yyyy-MM-dd")" /></label>
+            <label>Hasta <input type="date" @bind="hasta" max="@Hoy.ToString("yyyy-MM-dd")" /></label>
+            <button type="submit" class="btn-primario" disabled="@cargando">Aplicar</button>
+        </form>
+    }
+
+    <section class="tarjeta">
+        <div class="encabezado">
+            <h2>Artículo</h2>
+            <CampoBusqueda @bind-Valor="buscar" OnBuscar="BuscarAsync" Placeholder="Nombre, SKU o código de barras" Etiqueta="Buscar artículo" />
+        </div>
+        @if (encontrados is not null)
+        {
+            @if (encontrados.Count == 0)
+            {
+                <p>No hay artículos que coincidan.</p>
+            }
+            else
+            {
+                <ul class="lista-simple">
+                    @foreach (var p in encontrados.Take(MaximoEncontrados))
+                    {
+                        <li><button class="btn-link" @onclick="() => ElegirProductoAsync(p.Id)">@p.Nombre</button> <small>@p.Sku</small></li>
+                    }
+                </ul>
+                @if (encontrados.Count > MaximoEncontrados)
+                {
+                    <p class="ayuda">Hay @(encontrados.Count - MaximoEncontrados) más: escribí algo más preciso.</p>
+                }
+            }
+        }
+        else if (productoId is null)
+        {
+            <p class="ayuda">Buscá el artículo para ver qué clientes lo compraron, cuándo y cuánto.</p>
+        }
+    </section>
+
+    <p class="periodo">
+        @(desde == hasta ? $"Día {desde:dd/MM/yyyy}" : $"Del {desde:dd/MM/yyyy} al {hasta:dd/MM/yyyy}")
+        @if (cargando)
+        {
+            <span> · actualizando…</span>
+        }
+    </p>
+
+    @if (error is not null)
+    {
+        <p class="error" role="alert">@error</p>
+    }
+
+    @if (reporte is not null)
+    {
+        <section class="tarjeta">
+            <h2>@reporte.Producto <small>@reporte.Sku</small></h2>
+            @if (reporte.Clientes.Count == 0)
+            {
+                <p>Nadie compró este artículo en el período.</p>
+            }
+            else
+            {
+                <p>@reporte.Unidades.ToString("0.###") unidades · @Pesos(reporte.Total) con IVA · @reporte.Clientes.Count @(reporte.Clientes.Count == 1 ? "cliente" : "clientes")</p>
+                <div class="tabla-scroll">
+                    <table>
+                        <thead>
+                            <tr><th>Cliente</th><th class="num">Unidades</th><th class="num">Importe</th><th class="num">Compras</th><th>Primera</th><th>Última</th></tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var c in reporte.Clientes)
+                            {
+                                <tr>
+                                    <td>
+                                        @if (c.EsConsumidorFinal)
+                                        {
+                                            <span>Consumidor final <small>(sin identificar)</small></span>
+                                        }
+                                        else
+                                        {
+                                            <a href="clientes/@c.ClienteId">@c.Cliente</a> <small>@c.Documento</small>
+                                        }
+                                    </td>
+                                    <td class="num">@c.Unidades.ToString("0.###")</td>
+                                    <td class="num">@Pesos(c.Total)</td>
+                                    <td class="num">@c.Compras</td>
+                                    <td>@c.PrimeraCompraUtc.ToLocalTime().ToString("dd/MM/yyyy")</td>
+                                    <td>@c.UltimaCompraUtc.ToLocalTime().ToString("dd/MM/yyyy")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </section>
+
+        @if (reporte.Operaciones.Count > 0)
+        {
+            <section class="tarjeta">
+                <h2>Cada venta</h2>
+                <div class="tabla-scroll">
+                    <table>
+                        <thead>
+                            <tr><th>Fecha</th><th>Cliente</th><th class="num">Cantidad</th><th class="num">Precio unit. (neto)</th><th class="num">Importe</th><th></th></tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var o in reporte.Operaciones)
+                            {
+                                <tr>
+                                    <td>@o.FechaUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</td>
+                                    <td>@o.Cliente</td>
+                                    <td class="num">@o.Cantidad.ToString("0.###")</td>
+                                    <td class="num">@Pesos(o.PrecioUnitario)</td>
+                                    <td class="num">@Pesos(o.Total)</td>
+                                    <td><a href="comprobante/@o.VentaId">Ver venta</a></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+                @if (reporte.DetalleIncompleto)
+                {
+                    <p class="ayuda">Se muestran las @reporte.Operaciones.Count ventas más recientes. Achicá el período para ver el resto; el resumen por cliente de arriba incluye todo.</p>
+                }
+                <p class="ayuda">Solo ventas vigentes: las anuladas no se cuentan.</p>
+            </section>
+        }
+    }
+}
+
+@code {
+    private enum Rango { UltimoMes, UltimosTresMeses, EsteAnio, Personalizado }
+
+    private static readonly (Rango Rango, string Texto)[] Rangos =
+    [
+        (Rango.UltimoMes, "Último mes"),
+        (Rango.UltimosTresMeses, "Últimos 3 meses"),
+        (Rango.EsteAnio, "Este año"),
+        (Rango.Personalizado, "Personalizado")
+    ];
+
+    private const int MaximoEncontrados = 20;
+
+    [SupplyParameterFromQuery(Name = "producto")] public Guid? ProductoInicial { get; set; }
+
+    private static DateOnly Hoy => DateOnly.FromDateTime(DateTime.Now);
+
+    private Rango rangoActual = Rango.UltimosTresMeses;
+    private DateOnly desde = Hoy.AddDays(-89);
+    private DateOnly hasta = Hoy;
+    private string? buscar;
+    private List<ProductoDto>? encontrados;
+    private Guid? productoId;
+    private CompradoresProductoDto? reporte;
+    private string? error;
+    private bool cargando;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Sesion.EstaAutenticado)
+        {
+            Navegacion.NavigateTo("/");
+            return;
+        }
+        if (Sesion.Tiene(Permisos.ReportesVer) && ProductoInicial is { } inicial)
+            await ElegirProductoAsync(inicial);
+    }
+
+    private async Task ElegirAsync(Rango rango)
+    {
+        rangoActual = rango;
+        var hoy = Hoy;
+        switch (rango)
+        {
+            case Rango.UltimoMes:
+                (desde, hasta) = (hoy.AddDays(-29), hoy);
+                break;
+            case Rango.UltimosTresMeses:
+                (desde, hasta) = (hoy.AddDays(-89), hoy);
+                break;
+            case Rango.EsteAnio:
+                (desde, hasta) = (new DateOnly(hoy.Year, 1, 1), hoy);
+                break;
+            case Rango.Personalizado:
+                return; // espera a que elija las fechas y toque Aplicar
+        }
+        await CargarReporteAsync();
+    }
+
+    private async Task BuscarAsync()
+    {
+        error = null;
+        if (string.IsNullOrWhiteSpace(buscar))
+        {
+            encontrados = null;
+            return;
+        }
+        try
+        {
+            encontrados = await Api.ObtenerProductosTodosAsync(buscar, incluirInactivos: true);
+            if (encontrados.Count == 1)
+                await ElegirProductoAsync(encontrados[0].Id);
+        }
+        catch (ApiException ex)
+        {
+            error = ex.Message;
+        }
+        catch (HttpRequestException)
+        {
+            error = "No se pudo conectar con el servidor.";
+        }
+    }
+
+    private async Task ElegirProductoAsync(Guid id)
+    {
+        productoId = id;
+        encontrados = null;
+        Navegacion.NavigateTo($"reportes/compradores?producto={id}", replace: true);
+        await CargarReporteAsync();
+    }
+
+    private async Task CargarReporteAsync()
+    {
+        if (productoId is not { } id)
+            return;
+        error = null;
+        cargando = true;
+        try
+        {
+            reporte = await Api.ObtenerCompradoresProductoAsync(id, desde, hasta);
+        }
+        catch (ApiException ex)
+        {
+            error = ex.Message;
+            reporte = null;
+            if (!Sesion.EstaAutenticado) Navegacion.NavigateTo("/");
+        }
+        catch (HttpRequestException)
+        {
+            error = "No se pudo conectar con el servidor.";
+        }
+        finally
+        {
+            cargando = false;
+        }
+    }
+
+    private static string Pesos(decimal valor) => valor.ToString("$ #,##0.00");
+}

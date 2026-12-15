@@ -131,7 +131,7 @@ else
                             {
                                 <tr>
                                     <td>@p.Posicion</td>
-                                    <td>@p.Producto <small>@p.Categoria</small></td>
+                                    <td><a href="reportes/compradores?producto=@p.ProductoId" title="¿Quién lo compró?">@p.Producto</a> <small>@p.Categoria</small></td>
                                     <td class="num">@p.Unidades.ToString("0.###")</td>
                                     <td class="num">@Pesos(p.Recaudacion)</td>
                                     <td class="num">@Pesos(p.Margen)</td>
@@ -198,11 +198,50 @@ else
                     </table>
                     @if (criticos.Count > 10)
                     {
-                        <p class="ayuda">Y @(criticos.Count - 10) más en <a href="productos">Productos</a>.</p>
+                        <p class="ayuda">Y @(criticos.Count - 10) más en <a href="productos?stock=bajo">Productos</a>.</p>
                     }
                 }
             </section>
         </div>
+
+        @if (clientes is not null)
+        {
+            <section class="tarjeta panel-dashboard-unico">
+                <h2>Clientes que más compraron</h2>
+                @if (clientes.Clientes.Count == 0)
+                {
+                    <p>Ninguna venta a clientes identificados en el período.</p>
+                }
+                else
+                {
+                    <div class="tabla-scroll">
+                        <table>
+                            <thead>
+                                <tr><th>#</th><th>Cliente</th><th class="num">Compras</th><th class="num">Total</th><th class="num">Margen</th><th class="num">Part.</th><th>Última compra</th></tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var c in clientes.Clientes)
+                                {
+                                    <tr>
+                                        <td>@c.Posicion</td>
+                                        <td><a href="clientes/@c.ClienteId">@c.Cliente</a> <small>@c.Documento</small></td>
+                                        <td class="num">@c.Compras</td>
+                                        <td class="num">@Pesos(c.Total)</td>
+                                        <td class="num">@Pesos(c.Margen)</td>
+                                        <td class="num">@c.ParticipacionPorcentaje.ToString("0.#")%</td>
+                                        <td>@c.UltimaCompraUtc.ToLocalTime().ToString("dd/MM/yyyy")</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+                @if (clientes.ComprasConsumidorFinal > 0)
+                {
+                    <p class="ayuda">Consumidor final sin identificar: @clientes.ComprasConsumidorFinal @(clientes.ComprasConsumidorFinal == 1 ? "venta" : "ventas") por @Pesos(clientes.TotalConsumidorFinal), aparte del ranking.</p>
+                }
+            </section>
+        }
 
         @if (cajas is not null)
         {
@@ -304,6 +343,7 @@ else
     private RentabilidadPorCategoriaDto? categorias;
     private ReporteCierresCajaDto? cajas;
     private ReporteVentasPorUsuarioDto? usuarios;
+    private RankingClientesDto? clientes;
     private List<ProductoDto> criticos = [];
     private string? error;
     private bool cargando;
@@ -352,8 +392,10 @@ else
             var tareaCajas = Api.ObtenerReporteCajasAsync(desde, hasta);
             var tareaCriticos = Api.ObtenerProductosStockBajoAsync();
             var tareaUsuarios = Api.ObtenerReporteUsuariosAsync(desde, hasta);
-            await Task.WhenAll(tareaResumen, tareaTop, tareaCategorias, tareaCajas, tareaCriticos, tareaUsuarios);
+            var tareaClientes = Api.ObtenerRankingClientesAsync(desde, hasta, 10);
+            await Task.WhenAll(tareaResumen, tareaTop, tareaCategorias, tareaCajas, tareaCriticos, tareaUsuarios, tareaClientes);
             usuarios = tareaUsuarios.Result;
+            clientes = tareaClientes.Result;
 
             resumen = tareaResumen.Result;
             top = tareaTop.Result;

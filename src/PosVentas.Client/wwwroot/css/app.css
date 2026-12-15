@@ -305,6 +305,8 @@ input[type=number] { font-variant-numeric: tabular-nums; }
 .btn-buscar:active, .btn-agregar:active { transform: translateY(1px); }
 .btn-buscar:focus-visible, .btn-agregar:focus-visible { outline: none; box-shadow: var(--pv-foco); }
 
+.enlace-chico { font-size: 0.8rem; }
+.lista-simple { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.35rem; }
 .btn-link { border: none; background: none; padding: 0; color: var(--pv-primario); font: inherit; font-weight: 600; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
 
 .btn-icono {

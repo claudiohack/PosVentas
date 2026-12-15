@@ -101,6 +101,64 @@ public sealed record VentasPorUsuarioDto(
 
 public sealed record ReporteVentasPorUsuarioDto(PeriodoDto Periodo, IReadOnlyList<VentasPorUsuarioDto> Usuarios);
 
+/// <summary>
+/// Un cliente del ranking. Total incluye IVA; Margen = venta neta − costo congelado de cada renglón.
+/// Participación: porcentaje del total vendido en el período, incluido el consumidor final.
+/// </summary>
+public sealed record ClienteRankingDto(
+    int Posicion,
+    Guid ClienteId,
+    string Cliente,
+    string? Documento,
+    int Compras,
+    decimal Total,
+    decimal VentaNeta,
+    decimal Margen,
+    decimal ParticipacionPorcentaje,
+    DateTime UltimaCompraUtc);
+
+/// <summary>Ranking de clientes identificados; lo vendido al consumidor final sin identificar va aparte.</summary>
+public sealed record RankingClientesDto(
+    PeriodoDto Periodo,
+    IReadOnlyList<ClienteRankingDto> Clientes,
+    int ComprasConsumidorFinal,
+    decimal TotalConsumidorFinal,
+    decimal TotalPeriodo);
+
+/// <summary>Lo que compró un cliente de un artículo en el período. Total incluye IVA.</summary>
+public sealed record CompradorDto(
+    Guid ClienteId,
+    string Cliente,
+    string? Documento,
+    bool EsConsumidorFinal,
+    decimal Unidades,
+    decimal Total,
+    int Compras,
+    DateTime PrimeraCompraUtc,
+    DateTime UltimaCompraUtc);
+
+/// <summary>Un renglón vendido del artículo: la venta, el cliente y la cantidad. Total incluye IVA.</summary>
+public sealed record CompraDeProductoDto(
+    Guid VentaId,
+    DateTime FechaUtc,
+    Guid ClienteId,
+    string Cliente,
+    decimal Cantidad,
+    decimal PrecioUnitario,
+    decimal Total);
+
+/// <summary>Quién compró un artículo: resumen por cliente y detalle por venta (con tope; ver DetalleIncompleto).</summary>
+public sealed record CompradoresProductoDto(
+    PeriodoDto Periodo,
+    Guid ProductoId,
+    string Producto,
+    string Sku,
+    decimal Unidades,
+    decimal Total,
+    IReadOnlyList<CompradorDto> Clientes,
+    IReadOnlyList<CompraDeProductoDto> Operaciones,
+    bool DetalleIncompleto);
+
 /// <summary>Auditoría de cajas: turnos cerrados en el período y diferencias de arqueo acumuladas.</summary>
 public sealed record ReporteCierresCajaDto(
     PeriodoDto Periodo,
