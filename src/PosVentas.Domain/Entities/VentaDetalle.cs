@@ -22,6 +22,11 @@ public sealed class VentaDetalle : TenantEntity
     /// </summary>
     public decimal CostoUnitario { get; private set; }
 
+    /// <summary>Precio que correspondía (propio o de la lista) cuando el renglón tiene una rebaja; null si no la tiene.</summary>
+    public decimal? PrecioSinRebaja { get; private set; }
+
+    public bool TieneRebaja => PrecioSinRebaja.HasValue;
+
     public decimal TotalConIva => Subtotal + MontoIva;
 
     private VentaDetalle(Guid id) : base(id) { }
@@ -29,7 +34,7 @@ public sealed class VentaDetalle : TenantEntity
     // Requerido por EF Core
     private VentaDetalle() { }
 
-    internal static VentaDetalle Crear(Guid ventaId, Producto producto, decimal cantidad, decimal precioUnitario)
+    internal static VentaDetalle Crear(Guid ventaId, Producto producto, decimal cantidad, decimal precioUnitario, decimal? precioSinRebaja = null)
     {
         if (cantidad <= 0)
             throw new DomainException("La cantidad debe ser mayor a cero.");
@@ -49,7 +54,8 @@ public sealed class VentaDetalle : TenantEntity
             PorcentajeIva = producto.PorcentajeIva,
             Subtotal = subtotal,
             MontoIva = iva,
-            CostoUnitario = producto.PrecioCompra.Monto
+            CostoUnitario = producto.PrecioCompra.Monto,
+            PrecioSinRebaja = precioSinRebaja
         };
     }
 }

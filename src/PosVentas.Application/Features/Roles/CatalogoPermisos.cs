@@ -17,7 +17,9 @@ public static class CatalogoPermisos
             new(Permisos.VentasConsultar, "Consultar ventas", "Ver el historial de ventas, comprobantes y anulaciones."),
             new(Permisos.VentasAnular, "Anular ventas", "Anular ventas (revierte stock, caja y cuenta corriente) y emitir la nota de crédito."),
             new(Permisos.VentasElegirLista, "Elegir lista de precios al vender",
-                "Vender con una lista de precios distinta de la del cliente. Sin este permiso, se aplica sola la lista del cliente.")
+                "Vender con una lista de precios distinta de la del cliente. Sin este permiso, se aplica sola la lista del cliente."),
+            new(Permisos.VentasRebajar, "Hacer rebajas al vender",
+                "Bajar el precio de un artículo en el mostrador. Nunca por debajo del costo; queda registrado en Auditoría.")
         ]),
         new("Caja",
         [

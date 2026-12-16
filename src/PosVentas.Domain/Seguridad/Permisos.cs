@@ -20,6 +20,8 @@ public static class Permisos
     public const string VentasAnular = "ventas.anular";
     /// <summary>Vender con una lista de precios distinta de la del cliente (la del cliente se aplica sola).</summary>
     public const string VentasElegirLista = "ventas.elegir-lista";
+    /// <summary>Bajar el precio de un renglón en el mostrador (nunca por debajo del costo).</summary>
+    public const string VentasRebajar = "ventas.rebajar";
 
     // Caja
     public const string CajaOperar = "caja.operar";
@@ -57,7 +59,7 @@ public static class Permisos
 
     public static IReadOnlyList<string> Todos { get; } =
     [
-        VentasRegistrar, VentasConsultar, VentasAnular, VentasElegirLista,
+        VentasRegistrar, VentasConsultar, VentasAnular, VentasElegirLista, VentasRebajar,
         CajaOperar, CajaCerrar,
         ClientesConsultar, ClientesGestionar, ClientesCobrar,
         ProductosConsultar, ProductosVerCostos, ProductosGestionar, ProductosStockMinimo, ProductosExportar, ProductosImportar, CategoriasGestionar,
@@ -92,7 +94,7 @@ public static class RolesSistema
     public static IReadOnlyList<string> PermisosSupervisor { get; } =
     [
         .. PermisosCajero,
-        Permisos.VentasAnular, Permisos.VentasElegirLista,
+        Permisos.VentasAnular, Permisos.VentasElegirLista, Permisos.VentasRebajar,
         Permisos.CajaCerrar,
         Permisos.ProductosVerCostos, Permisos.ProductosStockMinimo, Permisos.ProductosExportar,
         Permisos.ComprasConsultar, Permisos.ComprasRegistrar,

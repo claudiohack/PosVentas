@@ -183,7 +183,8 @@ public sealed record ResumenSesionDto(
     string? ResultadoArqueo,
     string? Observaciones);
 
-public sealed record ItemVentaRequest(Guid ProductoId, decimal Cantidad);
+/// <param name="PrecioUnitario">Precio neto rebajado; null = el que corresponde.</param>
+public sealed record ItemVentaRequest(Guid ProductoId, decimal Cantidad, decimal? PrecioUnitario = null);
 
 public sealed record PagoRequest(MedioPago Medio, decimal Monto);
 
@@ -207,7 +208,8 @@ public sealed record VentaDetalleDto(
     decimal PorcentajeIva,
     decimal Subtotal,
     decimal MontoIva,
-    decimal Total);
+    decimal Total,
+    decimal? PrecioSinRebaja = null);
 
 public sealed record VentaPagoDto(MedioPago Medio, decimal Monto);
 
@@ -244,8 +246,26 @@ public sealed class RenglonCarrito(ProductoDto producto)
     public ProductoDto Producto { get; } = producto;
     public decimal Cantidad { get; set; } = 1;
 
-    /// <summary>Precio neto del renglón: el propio del artículo o el de la lista elegida (lo calcula la API).</summary>
+    /// <summary>Precio que corresponde: el propio del artículo o el de la lista elegida (lo calcula la API).</summary>
+    public decimal PrecioBase { get; private set; } = producto.PrecioVenta;
+
+    /// <summary>Precio neto del renglón: el que corresponde o uno rebajado (permiso "ventas.rebajar").</summary>
     public decimal PrecioUnitario { get; set; } = producto.PrecioVenta;
+
+    public bool TieneRebaja => PrecioUnitario != PrecioBase;
+
+    /// <summary>Cambia el precio que corresponde (otra lista) y descarta la rebaja.</summary>
+    public void FijarPrecioBase(decimal precio)
+    {
+        PrecioBase = precio;
+        PrecioUnitario = precio;
+    }
+
+    /// <summary>Costo conocido (solo si el usuario ve costos) y el renglón por debajo de él.</summary>
+    public bool BajoCosto => Producto.PrecioCompra is { } costo && PrecioUnitario < costo;
+
+    /// <summary>Ganancia neta del renglón; null si el usuario no ve costos.</summary>
+    public decimal? Ganancia => Producto.PrecioCompra is { } costo ? decimal.Round((PrecioUnitario - costo) * Cantidad, 2, MidpointRounding.AwayFromZero) : null;
 
     // Mismo redondeo que el dominio (2 decimales, alejándose de cero)
     public decimal Subtotal => decimal.Round(Cantidad * PrecioUnitario, 2, MidpointRounding.AwayFromZero);

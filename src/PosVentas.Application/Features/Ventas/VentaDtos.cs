@@ -2,7 +2,8 @@
 
 namespace PosVentas.Application.Features.Ventas;
 
-public sealed record ItemVentaRequest(Guid ProductoId, decimal Cantidad);
+/// <param name="PrecioUnitario">Precio neto rebajado (permiso "ventas.rebajar"); null = el que corresponde.</param>
+public sealed record ItemVentaRequest(Guid ProductoId, decimal Cantidad, decimal? PrecioUnitario = null);
 
 public sealed record PagoRequest(MedioPago Medio, decimal Monto);
 
@@ -14,7 +15,8 @@ public sealed record VentaDetalleDto(
     decimal PorcentajeIva,
     decimal Subtotal,
     decimal MontoIva,
-    decimal Total);
+    decimal Total,
+    decimal? PrecioSinRebaja = null);
 
 public sealed record VentaPagoDto(MedioPago Medio, decimal Monto);
 

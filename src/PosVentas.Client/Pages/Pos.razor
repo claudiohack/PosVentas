@@ -120,7 +120,7 @@ else
 
             <table class="carrito">
                 <thead>
-                    <tr><th>Producto</th><th class="num">Cant.</th><th class="num">Precio</th><th class="num">IVA</th><th class="num">Total</th><th></th></tr>
+                    <tr><th>Producto</th><th class="num">Cant.</th><th class="num">Precio neto</th><th class="num">IVA</th><th class="num">Total</th><th></th></tr>
                 </thead>
                 <tbody>
                     @if (carrito.Count == 0)
@@ -132,7 +132,26 @@ else
                         <tr>
                             <td>@r.Producto.Nombre</td>
                             <td class="num"><input class="cantidad" type="number" min="0.001" step="0.001" @bind="r.Cantidad" @bind:event="oninput" aria-label="Cantidad de @r.Producto.Nombre" /></td>
-                            <td class="num">@Pesos(r.PrecioUnitario)</td>
+                            <td class="num">
+                                @if (PuedeRebajar)
+                                {
+                                    <input class="precio @(r.BajoCosto ? "bajo-costo" : null)" type="number" min="0.01" step="0.01"
+                                           max="@r.PrecioBase.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                                           @bind="r.PrecioUnitario" @bind:event="onchange" aria-label="Precio de @r.Producto.Nombre" />
+                                }
+                                else
+                                {
+                                    @Pesos(r.PrecioUnitario)
+                                }
+                                @if (r.TieneRebaja)
+                                {
+                                    <br /><small class="rebaja">antes @Pesos(r.PrecioBase)</small>
+                                }
+                                @if (r.BajoCosto)
+                                {
+                                    <br /><small class="faltante">Debajo del costo (@Pesos(r.Producto.PrecioCompra!.Value))</small>
+                                }
+                            </td>
                             <td class="num">@Pesos(r.Iva)</td>
                             <td class="num">@Pesos(r.Total)</td>
                             <td><button class="btn-secundario" @onclick="() => Quitar(r)" aria-label="Quitar @r.Producto.Nombre">✕</button></td>
@@ -140,6 +159,23 @@ else
                     }
                 </tbody>
             </table>
+            @if (PuedeRebajar && carrito.Count > 0)
+            {
+                <div class="rebaja-general">
+                    <label>
+                        Rebaja a todo
+                        <span class="campo-porcentaje">
+                            <input type="number" min="0" max="100" step="0.01" @bind="rebajaGeneral" aria-label="Porcentaje de rebaja para todo el carrito" />
+                            <span>%</span>
+                        </span>
+                    </label>
+                    <button class="btn-secundario" @onclick="AplicarRebajaGeneral" disabled="@(rebajaGeneral is not > 0)">Aplicar</button>
+                    @if (carrito.Any(r => r.TieneRebaja))
+                    {
+                        <button class="btn-link" @onclick="QuitarRebajas">Quitar rebajas</button>
+                    }
+                </div>
+            }
         </section>
 
         <section class="tarjeta cobro">
@@ -212,7 +248,20 @@ else
                 <dt>Neto no gravado</dt><dd>@Pesos(NetoNoGravado)</dd>
                 <dt>IVA</dt><dd>@Pesos(Iva)</dd>
                 <dt class="total">Total</dt><dd class="total">@Pesos(Total)</dd>
+                @if (Rebajas > 0)
+                {
+                    <dt>Rebajas (neto)</dt><dd class="rebaja">− @Pesos(Rebajas)</dd>
+                }
+                @if (VerCostos && carrito.Count > 0 && carrito.All(r => r.Ganancia.HasValue))
+                {
+                    <dt>Ganancia (neto)</dt>
+                    <dd class="@(Ganancia < 0 ? "faltante" : null)">@Pesos(Ganancia)@(CostoTotal > 0 ? $" · {Ganancia / CostoTotal * 100:0.#} % s/costo" : "")</dd>
+                }
             </dl>
+            @if (carrito.Any(r => r.BajoCosto))
+            {
+                <p class="faltante">Hay artículos por debajo del costo: subí el precio para poder cobrar.</p>
+            }
 
             <h2>Pagos</h2>
             @foreach (var pago in pagos)
@@ -275,7 +324,8 @@ else
     private decimal Iva => carrito.Sum(r => r.Iva);
     private decimal Total => NetoGravado + NetoNoGravado + Iva;
     private decimal Pagado => pagos.Where(p => p.Monto > 0).Sum(p => p.Monto);
-    private bool PuedeCobrar => carrito.Count > 0 && carrito.All(r => r.Cantidad > 0) && Pagado >= Total && sesionId != Guid.Empty
+    private bool PuedeCobrar => carrito.Count > 0 && carrito.All(r => r.Cantidad > 0 && r.PrecioUnitario > 0 && r.PrecioUnitario <= r.PrecioBase && !r.BajoCosto)
+        && Pagado >= Total && sesionId != Guid.Empty
         && (!UsaCuentaCorriente || ClienteElegido is { PermiteCuentaCorriente: true } c && MontoCuentaCorriente <= c.CreditoDisponible)
         && (tipoComprobante != Comprobantes.FacturaA || ClienteElegido is not null);
 
@@ -286,6 +336,34 @@ else
     private List<ClienteDto> clientes = [];
     private Guid clienteId;
     private ClienteDto? ClienteElegido => clientes.FirstOrDefault(c => c.Id == clienteId);
+
+    // Rebajas (permiso "ventas.rebajar"; la API pone el piso en el costo) y ganancia (solo quien ve costos)
+    private bool PuedeRebajar => Sesion.Tiene(Permisos.VentasRebajar);
+    private bool VerCostos => Sesion.TieneAlguno(Permisos.ProductosVerCostos, Permisos.ProductosGestionar, Permisos.ComprasRegistrar);
+    private decimal? rebajaGeneral;
+    private decimal Rebajas => carrito.Sum(r => decimal.Round((r.PrecioBase - r.PrecioUnitario) * r.Cantidad, 2, MidpointRounding.AwayFromZero));
+    private decimal Ganancia => carrito.Sum(r => r.Ganancia ?? 0);
+    private decimal CostoTotal => carrito.Sum(r => (r.Producto.PrecioCompra ?? 0) * r.Cantidad);
+
+    /// <summary>Rebaja el mismo % en todos los renglones; donde quedaría bajo el costo (si se conoce), queda en el costo.</summary>
+    private void AplicarRebajaGeneral()
+    {
+        if (rebajaGeneral is not { } pct || pct <= 0 || pct > 100) return;
+        foreach (var r in carrito)
+        {
+            var rebajado = decimal.Round(r.PrecioBase * (1 - pct / 100m), 2, MidpointRounding.AwayFromZero);
+            if (r.Producto.PrecioCompra is { } costo && rebajado < costo)
+                rebajado = Math.Min(costo, r.PrecioBase);
+            r.PrecioUnitario = Math.Max(0.01m, rebajado);
+        }
+    }
+
+    private void QuitarRebajas()
+    {
+        foreach (var r in carrito)
+            r.PrecioUnitario = r.PrecioBase;
+        rebajaGeneral = null;
+    }
 
     // Listas de precios: Guid.Empty = precios propios de cada artículo. El precio en la lista lo calcula la API
     // (el cajero no ve costos); acá se guardan los que ya se pidieron.
@@ -314,7 +392,7 @@ else
         preciosLista.Clear();
         await EjecutarAsync(() => AsegurarPreciosAsync(favoritos.Concat(resultados).Concat(carrito.Select(r => r.Producto))));
         foreach (var r in carrito)
-            r.PrecioUnitario = Precio(r.Producto);
+            r.FijarPrecioBase(Precio(r.Producto));
     }
 
     private async Task AsegurarPreciosAsync(IEnumerable<ProductoDto> productos)
@@ -387,7 +465,11 @@ else
         if (existente is not null)
             existente.Cantidad += 1;
         else
-            carrito.Add(new RenglonCarrito(producto) { PrecioUnitario = Precio(producto) });
+        {
+            var renglon = new RenglonCarrito(producto);
+            renglon.FijarPrecioBase(Precio(producto));
+            carrito.Add(renglon);
+        }
         ultimaVenta = null;
 
         // Búsqueda limpia y cursor en el campo para el próximo artículo.
@@ -423,7 +505,7 @@ else
                 sesionId,
                 ClienteId: clienteId == Guid.Empty ? null : clienteId, // null = Consumidor Final
                 TipoComprobante: tipoComprobante,
-                carrito.Select(r => new ItemVentaRequest(r.Producto.Id, r.Cantidad)).ToList(),
+                carrito.Select(r => new ItemVentaRequest(r.Producto.Id, r.Cantidad, r.TieneRebaja ? r.PrecioUnitario : null)).ToList(),
                 pagos.Where(p => p.Monto > 0).Select(p => new PagoRequest(p.Medio, p.Monto)).ToList(),
                 ListaPreciosId: listaId); // Guid.Empty = precios propios (explícito: la API compara con la lista del cliente)
 
@@ -453,6 +535,7 @@ else
         tipoComprobante = Comprobantes.Ticket;
         listaId = Guid.Empty;
         preciosLista.Clear();
+        rebajaGeneral = null;
     }
 
     private async Task EjecutarAsync(Func<Task> accion)
