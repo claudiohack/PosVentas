@@ -48,6 +48,7 @@ public static class AccionesAuditoria
     public const string ProductoActivado = "producto.activado";
     public const string ProductoDesactivado = "producto.desactivado";
     public const string ProductosImportados = "productos.importados";
+    public const string ProductosCostosModificados = "productos.costos-modificados";
 
     public const string FacturacionDatosModificados = "facturacion.datos-modificados";
     public const string FacturacionCertificadoCargado = "facturacion.certificado-cargado";
