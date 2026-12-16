@@ -50,9 +50,10 @@ public sealed class PosVentasApi(HttpClient http, SesionService sesion)
     /// <summary>Registro abierto: no crea el comercio, manda el mail de confirmación.</summary>
     public async Task<SolicitudRegistroDto> SolicitarRegistroAsync(RegistroComercioFormulario f, CancellationToken ct = default)
     {
+        // Registro corto: solo nombre, email y contraseña (y el identificador si lo cambió a mano); el resto lo completa el servidor
         using var respuesta = await http.PostAsJsonAsync("api/auth/registro-abierto", new
         {
-            f.NombreComercio, f.Slug, f.Cuit, f.NombreAdministrador, f.Username, f.Password, f.Email, f.Sitio
+            f.NombreComercio, Slug = string.IsNullOrWhiteSpace(f.Slug) ? null : f.Slug, f.Password, f.Email, f.Sitio
         }, Json, ct);
         return await LeerAsync<SolicitudRegistroDto>(respuesta, ct);
     }

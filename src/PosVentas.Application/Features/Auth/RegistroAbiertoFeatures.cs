@@ -33,7 +33,8 @@ public sealed class RegistroOptions
 /// <param name="PruebaHastaUtc">Fin de la prueba de un comercio que se registra ahora (para mostrarlo antes de registrarse).</param>
 public sealed record EstadoRegistroDto(bool Abierto, DateTime PruebaHastaUtc);
 
-public sealed record SolicitudRegistroDto(string Email, int HorasVigencia);
+/// <param name="Comercio">Identificador con el que va a ingresar (generado si no lo eligió).</param>
+public sealed record SolicitudRegistroDto(string Email, int HorasVigencia, string? Comercio = null, string? Username = null);
 
 // ---------- Estado (la pantalla de registro decide qué mostrar) ----------
 
@@ -50,13 +51,18 @@ public sealed class ObtenerEstadoRegistroQueryHandler(IOptions<RegistroOptions> 
 
 // ---------- Solicitud: guarda los datos y manda el mail de confirmación ----------
 
+/// <summary>
+/// Registro corto: alcanzan nombre del comercio, email y contraseña. Lo que no venga se completa solo: el
+/// identificador sale del nombre (con sufijo si está ocupado), el usuario y el nombre del administrador, del email.
+/// </summary>
+/// <param name="Slug">Identificador elegido a mano (opcional). Si viene y está ocupado, 409: no se cambia sin avisar.</param>
 /// <param name="Sitio">Campo trampa: la pantalla lo oculta, solo lo completan los robots.</param>
 public sealed record SolicitarRegistroCommand(
     string NombreComercio,
-    string Slug,
+    string? Slug,
     string? Cuit,
-    string NombreAdministrador,
-    string Username,
+    string? NombreAdministrador,
+    string? Username,
     string Password,
     string Email,
     string? Sitio = null) : IRequest<SolicitudRegistroDto>;
@@ -66,12 +72,12 @@ public sealed class SolicitarRegistroCommandValidator : AbstractValidator<Solici
     public SolicitarRegistroCommandValidator()
     {
         RuleFor(x => x.NombreComercio).NotEmpty().MaximumLength(Comercio.LongitudMaximaNombre);
-        RuleFor(x => x.Slug).NotEmpty().Matches(AuthValidationRules.PatronSlug)
+        RuleFor(x => x.Slug).Matches(AuthValidationRules.PatronSlug).When(x => !string.IsNullOrWhiteSpace(x.Slug))
             .WithMessage("El identificador debe tener 3 a 50 caracteres: minúsculas, números y guiones.");
         RuleFor(x => x.Cuit).Matches(@"^\d{2}-?\d{8}-?\d$").When(x => !string.IsNullOrWhiteSpace(x.Cuit))
             .WithMessage("El CUIT debe tener 11 dígitos (con o sin guiones).");
-        RuleFor(x => x.NombreAdministrador).NotEmpty().MaximumLength(Usuario.LongitudMaximaNombre);
-        RuleFor(x => x.Username).NotEmpty().Matches(AuthValidationRules.PatronUsername)
+        RuleFor(x => x.NombreAdministrador).MaximumLength(Usuario.LongitudMaximaNombre);
+        RuleFor(x => x.Username).Matches(AuthValidationRules.PatronUsername).When(x => !string.IsNullOrWhiteSpace(x.Username))
             .WithMessage("El usuario debe tener 3 a 50 caracteres: letras, números, punto, guion o guion bajo.");
         RuleFor(x => x.Password).PasswordSegura();
         RuleFor(x => x.Email).NotEmpty().EmailAddress().MaximumLength(Usuario.LongitudMaximaEmail)
@@ -91,7 +97,9 @@ public sealed class SolicitarRegistroCommandHandler(
             throw new AccesoDenegadoException($"El registro está cerrado por ahora. Para sumarte, escribinos a {o.Contacto}.");
 
         var email = RegistroPendiente.NormalizarEmail(r.Email);
-        var respuesta = new SolicitudRegistroDto(email, RegistroPendiente.HorasVigencia);
+        var username = string.IsNullOrWhiteSpace(r.Username) ? UsuarioDesdeEmail(email) : r.Username.Trim().ToLowerInvariant();
+        var nombreAdministrador = string.IsNullOrWhiteSpace(r.NombreAdministrador) ? NombreDesdeEmail(email) : r.NombreAdministrador.Trim();
+        var respuesta = new SolicitudRegistroDto(email, RegistroPendiente.HorasVigencia, null, username);
 
         // Robot (completó el campo oculto): misma respuesta que un alta real, sin guardar ni mandar nada.
         if (!string.IsNullOrWhiteSpace(r.Sitio))
@@ -109,24 +117,34 @@ public sealed class SolicitarRegistroCommandHandler(
         if (await db.RegistrosPendientes.CountAsync(p => p.Email == email && p.FechaCreacionUtc >= desde, ct) >= o.SolicitudesPorEmailPorDia)
             throw new DomainException("Ya pediste varias confirmaciones para ese email hoy. Revisá tu correo (también Spam o Promociones) o probá mañana.");
 
-        var slug = Comercio.NormalizarSlug(r.Slug);
-        if (await db.Comercios.AnyAsync(c => c.Slug == slug, ct))
-            throw new ConflictException($"El identificador de comercio '{slug}' ya está en uso.");
-        // Reservado por otra solicitud vigente (de otro email): primero que confirma, se lo queda
-        if (await db.RegistrosPendientes.AnyAsync(p => p.Slug == slug && p.Email != email && p.ConfirmadoUtc == null && p.VenceUtc > ahora, ct))
-            throw new ConflictException($"El identificador '{slug}' está reservado por otro registro en curso. Probá con otro.");
+        string slug;
+        if (!string.IsNullOrWhiteSpace(r.Slug))
+        {
+            // Elegido a mano: si está ocupado se avisa (no se cambia sin que lo sepa)
+            slug = Comercio.NormalizarSlug(r.Slug);
+            if (await db.Comercios.AnyAsync(c => c.Slug == slug, ct))
+                throw new ConflictException($"El identificador de comercio '{slug}' ya está en uso.");
+            // Reservado por otra solicitud vigente (de otro email): primero que confirma, se lo queda
+            if (await SlugReservadoAsync(slug, email, ahora, ct))
+                throw new ConflictException($"El identificador '{slug}' está reservado por otro registro en curso. Probá con otro.");
+        }
+        else
+        {
+            slug = await SlugDisponibleAsync(Comercio.SugerirSlug(r.NombreComercio), email, ahora, ct);
+        }
+        respuesta = respuesta with { Comercio = slug };
 
         // Una solicitud nueva reemplaza a las anteriores de ese email (sus enlaces dejan de servir)
         foreach (var anterior in await db.RegistrosPendientes.Where(p => p.Email == email && p.ConfirmadoUtc == null && p.VenceUtc > ahora).ToListAsync(ct))
             anterior.Anular(ahora);
 
         var token = TokensInvitacion.Generar();
-        db.RegistrosPendientes.Add(RegistroPendiente.Crear(email, r.NombreComercio, slug, r.Cuit, r.NombreAdministrador,
-            r.Username, passwordHasher.Hash(r.Password), TokensInvitacion.Hash(token), ahora));
+        db.RegistrosPendientes.Add(RegistroPendiente.Crear(email, r.NombreComercio, slug, r.Cuit, nombreAdministrador,
+            username, passwordHasher.Hash(r.Password), TokensInvitacion.Hash(token), ahora));
         await db.SaveChangesAsync(ct);
 
         var enlace = $"{o.UrlPublica.TrimEnd('/')}/registro/confirmar?token={Uri.EscapeDataString(token)}";
-        var (html, texto) = PlantillasCorreo.Confirmacion(r.NombreAdministrador, r.NombreComercio, enlace, o.Contacto);
+        var (html, texto) = PlantillasCorreo.Confirmacion(nombreAdministrador, r.NombreComercio, slug, username, enlace, o.Contacto);
         try
         {
             await correo.EnviarAsync(email, "Confirmá tu cuenta", html, texto, ct);
@@ -137,6 +155,41 @@ public sealed class SolicitarRegistroCommandHandler(
             throw new CorreoNoDisponibleException();
         }
         return respuesta;
+    }
+
+    private const int SufijosMaximos = 200;
+
+    /// <summary>La sugerencia, o la primera con sufijo (-2, -3…) que no use un comercio ni reserve otro registro en curso.</summary>
+    private async Task<string> SlugDisponibleAsync(string sugerido, string email, DateTime ahora, CancellationToken ct)
+    {
+        for (var n = 1; n <= SufijosMaximos; n++)
+        {
+            var candidato = n == 1 ? sugerido : $"{sugerido}-{n}";
+            if (!await db.Comercios.AnyAsync(c => c.Slug == candidato, ct) && !await SlugReservadoAsync(candidato, email, ahora, ct))
+                return candidato;
+        }
+        // Casi imposible: muchísimos homónimos. Un sufijo al azar corto.
+        return $"{sugerido}-{Random.Shared.Next(1000, 9999)}";
+    }
+
+    private Task<bool> SlugReservadoAsync(string slug, string email, DateTime ahora, CancellationToken ct) =>
+        db.RegistrosPendientes.AnyAsync(p => p.Slug == slug && p.Email != email && p.ConfirmadoUtc == null && p.VenceUtc > ahora, ct);
+
+    /// <summary>"Juan.Perez+pos@gmail.com" → "juan.perez": lo que admite un usuario, de 3 a 50 caracteres.</summary>
+    public static string UsuarioDesdeEmail(string email)
+    {
+        var local = email.Split('@')[0].Split('+')[0].ToLowerInvariant();
+        var limpio = new string(local.Where(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-').ToArray());
+        if (limpio.Length > Usuario.LongitudMaximaUsername)
+            limpio = limpio[..Usuario.LongitudMaximaUsername];
+        return limpio.Length < 3 ? "admin" : limpio;
+    }
+
+    /// <summary>Nombre provisorio del administrador (se cambia después en Usuarios): la parte del email antes de la @.</summary>
+    internal static string NombreDesdeEmail(string email)
+    {
+        var local = email.Split('@')[0];
+        return local.Length > Usuario.LongitudMaximaNombre ? local[..Usuario.LongitudMaximaNombre] : local;
     }
 }
 
@@ -205,17 +258,20 @@ internal static partial class PlantillasCorreo
     private static string Boton(string url, string texto) =>
         $"<p style=\"margin:24px 0\"><a href=\"{H(url)}\" style=\"background:#2456d3;color:#fff;padding:12px 22px;border-radius:8px;text-decoration:none;font-weight:700\">{H(texto)}</a></p>";
 
-    public static (string Html, string Texto) Confirmacion(string nombre, string comercio, string enlace, string contacto)
+    public static (string Html, string Texto) Confirmacion(string nombre, string comercio, string slug, string usuario, string enlace,
+        string contacto)
     {
         var html = Envolver(
             $"<p>Hola {H(nombre)}:</p>" +
             $"<p>Recibimos el registro de <strong>{H(comercio)}</strong> en PosVentas. Para crear tu cuenta y empezar la prueba gratuita, confirmá tu email:</p>" +
             Boton(enlace, "Confirmar mi cuenta") +
+            $"<p style=\"margin:0\">Tus datos para ingresar (guardalos):<br>Comercio: <strong>{H(slug)}</strong><br>Usuario: <strong>{H(usuario)}</strong> (con la contraseña que elegiste)</p>" +
             $"<p style=\"font-size:13px;color:#5b6474\">El enlace vence en {RegistroPendiente.HorasVigencia} horas. Si no fuiste vos, ignorá este mail: sin confirmar no se crea nada.</p>" +
             $"<p style=\"font-size:13px;color:#5b6474\">Si el botón no funciona, copiá esta dirección en el navegador:<br>{H(enlace)}</p>" +
             $"<p style=\"font-size:13px;color:#5b6474\">¿Dudas? Respondé este mail o escribinos a {H(contacto)}.</p>");
         var texto =
             $"Hola {nombre}:\n\nRecibimos el registro de {comercio} en PosVentas. Para crear tu cuenta y empezar la prueba gratuita, confirmá tu email entrando a:\n\n{enlace}\n\n" +
+            $"Tus datos para ingresar (guardalos):\nComercio: {slug}\nUsuario: {usuario} (con la contraseña que elegiste)\n\n" +
             $"El enlace vence en {RegistroPendiente.HorasVigencia} horas. Si no fuiste vos, ignorá este mail: sin confirmar no se crea nada.\n\n¿Dudas? Escribinos a {contacto}.\n\nPosVentas · HS Tech";
         return (html, texto);
     }

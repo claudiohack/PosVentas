@@ -69,6 +69,62 @@ public sealed class RegistroAbiertoTests(PosVentasApiFactory factory)
     }
 
     [Fact]
+    public async Task Registro_corto_genera_identificador_y_usuario_y_resuelve_homonimos()
+    {
+        using var anonimo = factory.CreateClient();
+        var id = Guid.NewGuid().ToString("N")[..8];
+        var nombre = $"Almacén Doña Ñata {id}";
+        var esperado = $"almacen-dona-nata-{id}";
+
+        // Solo nombre, email y contraseña
+        var email1 = $"Dona.Nata+{id}@almacen.test";
+        var r1 = await anonimo.PostAsJsonAsync("/api/auth/registro-abierto", Corto(nombre, email1));
+        Assert.True(r1.StatusCode == HttpStatusCode.Accepted, await r1.Content.ReadAsStringAsync());
+        var dto1 = (await r1.Content.ReadFromJsonAsync<SolicitudRegistroDto>(ApiTestHelpers.Json))!;
+        Assert.Equal((esperado, "dona.nata"), (dto1.Comercio, dto1.Username));
+        var mail = Assert.Single(factory.Correo.Para(email1.ToLowerInvariant()));
+        Assert.Contains(esperado, mail.Texto);
+        Assert.Contains("dona.nata", mail.Texto);
+
+        // Otro con el mismo nombre (mientras el primero está en curso): recibe un sufijo, sin error
+        var email2 = $"otro-{id}@almacen.test";
+        var dto2 = (await (await anonimo.PostAsJsonAsync("/api/auth/registro-abierto", Corto(nombre, email2)))
+            .Content.ReadFromJsonAsync<SolicitudRegistroDto>(ApiTestHelpers.Json))!;
+        Assert.Equal(($"{esperado}-2", $"otro-{id}"), (dto2.Comercio, dto2.Username));
+
+        // El primero confirma y entra con lo que se le mostró; el nombre provisorio sale del email
+        var token = factory.Correo.TokenConfirmacion(email1.ToLowerInvariant());
+        Assert.Equal(HttpStatusCode.Created, (await anonimo.PostAsJsonAsync("/api/auth/registro-abierto/confirmar", new { token })).StatusCode);
+        var login = await anonimo.PostAsJsonAsync("/api/auth/login", new { comercio = esperado, username = "dona.nata", password = "Clave-Segura-2026" });
+        Assert.Equal(HttpStatusCode.OK, login.StatusCode);
+
+        // Ya confirmado, un tercero con el mismo nombre también recibe sufijo (el -2 sigue reservado por el segundo)
+        var dto3 = (await (await anonimo.PostAsJsonAsync("/api/auth/registro-abierto", Corto(nombre, $"tercero-{id}@almacen.test")))
+            .Content.ReadFromJsonAsync<SolicitudRegistroDto>(ApiTestHelpers.Json))!;
+        Assert.Equal($"{esperado}-3", dto3.Comercio);
+
+        // Un identificador elegido a mano que está ocupado se avisa, no se cambia en silencio
+        var manual = await anonimo.PostAsJsonAsync("/api/auth/registro-abierto",
+            new { nombreComercio = nombre, slug = esperado, password = "Clave-Segura-2026", email = $"cuarto-{id}@almacen.test" });
+        Assert.Equal(HttpStatusCode.Conflict, manual.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("Juan.Perez+pos@gmail.com", "juan.perez")]
+    [InlineData("ab@x.test", "admin")]
+    [InlineData("josé_ñ-1@x.test", "jos_-1")]
+    public void El_usuario_sale_del_email(string email, string esperado) =>
+        Assert.Equal(esperado, SolicitarRegistroCommandHandler.UsuarioDesdeEmail(email));
+
+    [Theory]
+    [InlineData("Almacén Don José", "almacen-don-jose")]
+    [InlineData("  Kiosco 24 hs!! ", "kiosco-24-hs")]
+    [InlineData("Yo", "yo-pos")]
+    [InlineData("¡¡!!", "mi-comercio")]
+    public void El_identificador_sale_del_nombre(string nombre, string esperado) =>
+        Assert.Equal(esperado, Comercio.SugerirSlug(nombre));
+
+    [Fact]
     public async Task Una_sola_prueba_por_email()
     {
         using var anonimo = factory.CreateClient();
@@ -214,6 +270,8 @@ public sealed class RegistroAbiertoTests(PosVentasApiFactory factory)
         var id = Guid.NewGuid().ToString("N")[..12];
         return ($"dueno-{id}@almacen.test", $"abierto-{id}");
     }
+
+    private static object Corto(string nombreComercio, string email) => new { nombreComercio, password = "Clave-Segura-2026", email };
 
     private static object Datos(string email, string slug, string? sitio = null) => new
     {
