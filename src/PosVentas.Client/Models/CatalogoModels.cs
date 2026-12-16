@@ -2,6 +2,12 @@ using System.ComponentModel.DataAnnotations;
 
 namespace PosVentas.Client.Models;
 
+public sealed record ArticuloAumentoCostoDto(
+    Guid Id, string Sku, string Nombre, decimal CostoAnterior, decimal CostoNuevo, decimal PrecioAnterior, decimal PrecioNuevo, decimal PorcentajeGanancia);
+
+public sealed record ResultadoAumentoCostosDto(
+    bool Aplicado, decimal Porcentaje, int Afectados, int SinCosto, string Alcance, List<ArticuloAumentoCostoDto> Articulos);
+
 public sealed record CategoriaDto(Guid Id, string Nombre, string? Descripcion, int OrdenDisplay, bool EstaActivo);
 
 /// <summary>Resultado (o vista previa, si Aplicado = false y no hay errores) de una importación de productos desde Excel.</summary>

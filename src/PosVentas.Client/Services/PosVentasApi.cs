@@ -222,6 +222,15 @@ public sealed class PosVentasApi(HttpClient http, SesionService sesion)
         return await LeerAsync<ResultadoImportacionDto>(respuesta, ct);
     }
 
+    /// <summary>Cambio masivo de costo. Sin filtros = todos. <paramref name="simular"/> true = vista previa.</summary>
+    public Task<ResultadoAumentoCostosDto> AumentarCostosAsync(decimal porcentaje, Guid? categoriaId, Guid? proveedorId,
+        IReadOnlyList<Guid>? productoIds, bool incluirInactivos, bool simular, CancellationToken ct = default)
+    {
+        var todos = categoriaId is null && proveedorId is null && productoIds is not { Count: > 0 };
+        return EnviarAsync<ResultadoAumentoCostosDto>(HttpMethod.Post, "api/productos/aumento-costos",
+            new { porcentaje, todos, categoriaId, proveedorId, productoIds, incluirInactivos, simular }, ct);
+    }
+
     public Task<List<ProductoDto>> ObtenerProductosStockBajoAsync(CancellationToken ct = default) =>
         EnviarAsync<List<ProductoDto>>(HttpMethod.Get, "api/productos/stock-bajo", null, ct);
 

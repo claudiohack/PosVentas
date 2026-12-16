@@ -99,6 +99,19 @@ public sealed class ProductosController(ISender mediator) : ControllerBase
     public async Task<ActionResult<IReadOnlyList<ProveedorOpcionDto>>> Proveedores(CancellationToken ct)
         => Ok(await mediator.Send(new ObtenerProveedoresParaProductosQuery(), ct));
 
+    /// <summary>
+    /// Aumento (o rebaja) masiva del costo en un porcentaje, por categoría, proveedor, artículos elegidos o todos.
+    /// Cada artículo conserva su margen: el precio de venta acompaña. <c>simular=true</c> (por defecto) es la vista previa.
+    /// </summary>
+    [HttpPost("aumento-costos")]
+    [AutorizarPermiso(Permisos.ProductosGestionar)]
+    [ProducesResponseType<ResultadoAumentoCostosDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<ResultadoAumentoCostosDto>> AumentarCostos(AumentarCostosCommand command, CancellationToken ct)
+        => Ok(await mediator.Send(command, ct));
+
     /// <summary>Activa o da de baja (lógica) el producto. Uno dado de baja no se vende ni se compra.</summary>
     [HttpPatch("{id:guid}/estado")]
     [AutorizarPermiso(Permisos.ProductosGestionar)]
