@@ -23,6 +23,16 @@ public enum CondicionIva
     Exento = 4
 }
 
+/// <param name="PorcentajeGanancia">Null si el usuario no ve costos.</param>
+public sealed record ListaPreciosDto(Guid Id, string Nombre, decimal? PorcentajeGanancia, bool EstaActivo, int Clientes);
+
+public sealed record PrecioEnListaDto(Guid ProductoId, decimal PrecioVenta);
+
+public sealed record ArticuloVistaListaDto(Guid Id, string Nombre, decimal PrecioPropio, decimal PrecioLista, decimal PorcentajeGananciaPropio);
+
+public sealed record VistaPreviaListaDto(
+    decimal PorcentajeGanancia, int ConCosto, int Bajan, int Suben, int Iguales, int SinCosto, List<ArticuloVistaListaDto> EjemplosQueBajan);
+
 public sealed record ClienteDto(
     Guid Id,
     string RazonSocial,
@@ -36,7 +46,8 @@ public sealed record ClienteDto(
     decimal SaldoActual,
     decimal CreditoDisponible,
     bool EsConsumidorFinal,
-    bool EstaActivo);
+    bool EstaActivo,
+    Guid? ListaPreciosId = null);
 
 public sealed record MovimientoCuentaCorrienteDto(
     Guid Id,
@@ -181,7 +192,8 @@ public sealed record RegistrarVentaRequest(
     Guid? ClienteId,
     string TipoComprobante,
     IReadOnlyList<ItemVentaRequest> Items,
-    IReadOnlyList<PagoRequest> Pagos)
+    IReadOnlyList<PagoRequest> Pagos,
+    Guid? ListaPreciosId = null)
 {
     /// <summary>Explícito para la API: true cuando se pide factura electrónica.</summary>
     public bool EsFacturaAfip => TipoComprobante != Comprobantes.Ticket;
@@ -220,7 +232,8 @@ public sealed record VentaDto(
     long? NumeroComprobante,
     string? Cae,
     DateTime? VencimientoCae,
-    EstadoVenta Estado = EstadoVenta.Activa)
+    EstadoVenta Estado = EstadoVenta.Activa,
+    string? ListaPrecios = null)
 {
     public string? NumeroFormateado => NumeroComprobante is { } n ? $"{PuntoVenta:00000}-{n:00000000}" : null;
 }
@@ -231,8 +244,11 @@ public sealed class RenglonCarrito(ProductoDto producto)
     public ProductoDto Producto { get; } = producto;
     public decimal Cantidad { get; set; } = 1;
 
+    /// <summary>Precio neto del renglón: el propio del artículo o el de la lista elegida (lo calcula la API).</summary>
+    public decimal PrecioUnitario { get; set; } = producto.PrecioVenta;
+
     // Mismo redondeo que el dominio (2 decimales, alejándose de cero)
-    public decimal Subtotal => decimal.Round(Cantidad * Producto.PrecioVenta, 2, MidpointRounding.AwayFromZero);
+    public decimal Subtotal => decimal.Round(Cantidad * PrecioUnitario, 2, MidpointRounding.AwayFromZero);
     public decimal Iva => decimal.Round(Subtotal * Producto.PorcentajeIva / 100m, 2, MidpointRounding.AwayFromZero);
     public decimal Total => Subtotal + Iva;
 }

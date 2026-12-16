@@ -298,6 +298,9 @@ namespace PosVentas.Infrastructure.Persistence.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
 
+                    b.Property<Guid?>("ListaPreciosId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<bool>("PermiteCuentaCorriente")
                         .HasColumnType("bit");
 
@@ -324,6 +327,8 @@ namespace PosVentas.Infrastructure.Persistence.Migrations
                         .HasColumnType("uniqueidentifier");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ListaPreciosId");
 
                     b.HasIndex("TenantId", "Documento")
                         .IsUnique()
@@ -674,6 +679,40 @@ namespace PosVentas.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("InvitacionesComercio", (string)null);
+                });
+
+            modelBuilder.Entity("PosVentas.Domain.Entities.ListaPrecios", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("EstaActivo")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime>("FechaCreacionUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("FechaModificacionUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Nombre")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<decimal>("PorcentajeGanancia")
+                        .HasPrecision(7, 2)
+                        .HasColumnType("decimal(7,2)");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "Nombre")
+                        .IsUnique();
+
+                    b.ToTable("ListasPrecios", (string)null);
                 });
 
             modelBuilder.Entity("PosVentas.Domain.Entities.MovimientoCaja", b =>
@@ -1558,6 +1597,13 @@ namespace PosVentas.Infrastructure.Persistence.Migrations
                     b.Property<DateTime>("FechaUtc")
                         .HasColumnType("datetime2");
 
+                    b.Property<Guid?>("ListaPreciosId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("NombreListaPrecios")
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
                     b.Property<long?>("NumeroComprobante")
                         .HasColumnType("bigint");
 
@@ -1603,6 +1649,8 @@ namespace PosVentas.Infrastructure.Persistence.Migrations
                     b.HasIndex("CajaSesionId");
 
                     b.HasIndex("ClienteId");
+
+                    b.HasIndex("ListaPreciosId");
 
                     b.HasIndex("UsuarioId");
 
@@ -1784,6 +1832,11 @@ namespace PosVentas.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("PosVentas.Domain.Entities.Cliente", b =>
                 {
+                    b.HasOne("PosVentas.Domain.Entities.ListaPrecios", null)
+                        .WithMany()
+                        .HasForeignKey("ListaPreciosId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("PosVentas.Domain.Entities.Comercio", null)
                         .WithMany()
                         .HasForeignKey("TenantId")
@@ -1868,6 +1921,15 @@ namespace PosVentas.Infrastructure.Persistence.Migrations
                     b.HasOne("PosVentas.Domain.Entities.Usuario", null)
                         .WithMany()
                         .HasForeignKey("CreadaPorUsuarioId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PosVentas.Domain.Entities.ListaPrecios", b =>
+                {
+                    b.HasOne("PosVentas.Domain.Entities.Comercio", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
@@ -2152,6 +2214,11 @@ namespace PosVentas.Infrastructure.Persistence.Migrations
                         .HasForeignKey("ClienteId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("PosVentas.Domain.Entities.ListaPrecios", null)
+                        .WithMany()
+                        .HasForeignKey("ListaPreciosId")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("PosVentas.Domain.Entities.Comercio", null)
                         .WithMany()

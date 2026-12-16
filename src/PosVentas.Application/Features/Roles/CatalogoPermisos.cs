@@ -15,7 +15,9 @@ public static class CatalogoPermisos
         [
             new(Permisos.VentasRegistrar, "Vender", "Registrar ventas en el mostrador y reintentar su factura."),
             new(Permisos.VentasConsultar, "Consultar ventas", "Ver el historial de ventas, comprobantes y anulaciones."),
-            new(Permisos.VentasAnular, "Anular ventas", "Anular ventas (revierte stock, caja y cuenta corriente) y emitir la nota de crédito.")
+            new(Permisos.VentasAnular, "Anular ventas", "Anular ventas (revierte stock, caja y cuenta corriente) y emitir la nota de crédito."),
+            new(Permisos.VentasElegirLista, "Elegir lista de precios al vender",
+                "Vender con una lista de precios distinta de la del cliente. Sin este permiso, se aplica sola la lista del cliente.")
         ]),
         new("Caja",
         [

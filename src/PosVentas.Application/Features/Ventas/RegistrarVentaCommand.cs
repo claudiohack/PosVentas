@@ -8,6 +8,7 @@ using PosVentas.Application.Features.Cajas;
 using PosVentas.Application.Features.Facturacion;
 using PosVentas.Domain.Entities;
 using PosVentas.Domain.Enums;
+using PosVentas.Domain.Seguridad;
 using PosVentas.Domain.Suscripciones;
 
 namespace PosVentas.Application.Features.Ventas;
@@ -16,6 +17,8 @@ namespace PosVentas.Application.Features.Ventas;
 /// Registra una venta de mostrador cobrada en un turno de caja abierto.
 /// El UsuarioId sale del JWT (nunca del body). Si no se indica cliente se usa "Consumidor Final".
 /// Con TipoComprobante Factura A/B/C (o EsFacturaAfip = true) además se pide el CAE a ARCA.
+/// Lista de precios: <paramref name="ListaPreciosId"/> null = la del cliente (o precios propios si no tiene);
+/// <see cref="Guid.Empty"/> = precios propios de cada artículo. Otra lista que la del cliente exige "ventas.elegir-lista".
 /// </summary>
 public sealed record RegistrarVentaCommand(
     Guid CajaSesionId,
@@ -23,7 +26,8 @@ public sealed record RegistrarVentaCommand(
     TipoComprobante TipoComprobante,
     IReadOnlyList<ItemVentaRequest> Items,
     IReadOnlyList<PagoRequest> Pagos,
-    bool? EsFacturaAfip = null) : IRequest<VentaDto>
+    bool? EsFacturaAfip = null,
+    Guid? ListaPreciosId = null) : IRequest<VentaDto>
 {
     public bool RequiereFactura => TipoComprobante != TipoComprobante.Ticket;
 }
@@ -101,6 +105,17 @@ public sealed class RegistrarVentaCommandHandler(
             .ToDictionaryAsync(p => p.Id, cancellationToken);
 
         var venta = Venta.Iniciar(cliente.Id, usuarioId, sesion, request.TipoComprobante);
+
+        var listaId = request.ListaPreciosId is null ? cliente.ListaPreciosId
+            : request.ListaPreciosId == Guid.Empty ? null : request.ListaPreciosId;
+        if (listaId != cliente.ListaPreciosId && !usuarioActual.TienePermiso(Permisos.VentasElegirLista))
+            throw new AccesoDenegadoException("Para vender con otra lista de precios que la del cliente hace falta el permiso \"Elegir lista de precios al vender\".");
+        if (listaId is { } id)
+        {
+            var lista = await db.ListasPrecios.SingleOrDefaultAsync(l => l.Id == id, cancellationToken)
+                ?? throw new NotFoundException(nameof(ListaPrecios), id);
+            venta.AplicarListaPrecios(lista); // dada de baja → 422
+        }
 
         foreach (var (productoId, cantidad) in items)
         {

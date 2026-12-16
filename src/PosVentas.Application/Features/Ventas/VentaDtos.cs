@@ -39,7 +39,8 @@ public sealed record VentaDto(
     long? NumeroComprobante,
     string? Cae,
     DateTime? VencimientoCae,
-    EstadoVenta Estado);
+    EstadoVenta Estado,
+    string? ListaPrecios = null);
 
 public sealed record VentaResumenDto(
     Guid Id, DateTime FechaUtc, string Cliente, int Items, decimal TotalGeneral,

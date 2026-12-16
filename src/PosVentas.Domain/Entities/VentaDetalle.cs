@@ -29,12 +29,14 @@ public sealed class VentaDetalle : TenantEntity
     // Requerido por EF Core
     private VentaDetalle() { }
 
-    internal static VentaDetalle Crear(Guid ventaId, Producto producto, decimal cantidad)
+    internal static VentaDetalle Crear(Guid ventaId, Producto producto, decimal cantidad, decimal precioUnitario)
     {
         if (cantidad <= 0)
             throw new DomainException("La cantidad debe ser mayor a cero.");
+        if (precioUnitario < 0)
+            throw new DomainException("El precio no puede ser negativo.");
 
-        var subtotal = decimal.Round(cantidad * producto.PrecioVenta.Monto, 2, MidpointRounding.AwayFromZero);
+        var subtotal = decimal.Round(cantidad * precioUnitario, 2, MidpointRounding.AwayFromZero);
         var iva = decimal.Round(subtotal * producto.PorcentajeIva / 100m, 2, MidpointRounding.AwayFromZero);
 
         return new VentaDetalle(Guid.NewGuid())
@@ -43,7 +45,7 @@ public sealed class VentaDetalle : TenantEntity
             ProductoId = producto.Id,
             NombreProducto = producto.Nombre,
             Cantidad = cantidad,
-            PrecioUnitario = producto.PrecioVenta.Monto,
+            PrecioUnitario = precioUnitario,
             PorcentajeIva = producto.PorcentajeIva,
             Subtotal = subtotal,
             MontoIva = iva,

@@ -76,5 +76,6 @@ internal static class VentaMapper
         v.NumeroComprobante,
         v.Cae,
         v.VencimientoCae,
-        v.Estado);
+        v.Estado,
+        v.NombreListaPrecios);
 }
