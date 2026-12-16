@@ -45,6 +45,10 @@
                 {
                     <NavLink href="productos"><Icono Nombre="productos" /><span>Productos</span></NavLink>
                 }
+                @if (Sesion.Tiene(Permisos.ProductosGestionar))
+                {
+                    <NavLink href="listas-precios"><Icono Nombre="listas" /><span>Listas de precios</span></NavLink>
+                }
                 @if (Sesion.Tiene(Permisos.CategoriasGestionar))
                 {
                     <NavLink href="categorias"><Icono Nombre="categorias" /><span>Categorías</span></NavLink>

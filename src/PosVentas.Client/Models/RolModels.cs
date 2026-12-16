@@ -11,6 +11,7 @@ public static class Permisos
     public const string VentasRegistrar = "ventas.registrar";
     public const string VentasConsultar = "ventas.consultar";
     public const string VentasAnular = "ventas.anular";
+    public const string VentasElegirLista = "ventas.elegir-lista";
     public const string CajaOperar = "caja.operar";
     public const string CajaCerrar = "caja.cerrar";
     public const string ClientesConsultar = "clientes.consultar";

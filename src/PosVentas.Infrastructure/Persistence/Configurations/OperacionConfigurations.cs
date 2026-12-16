@@ -96,6 +96,12 @@ internal sealed class VentaConfiguration : IEntityTypeConfiguration<Venta>
             .HasForeignKey(v => v.CajaSesionId)
             .OnDelete(DeleteBehavior.Restrict);
 
+        builder.Property(v => v.NombreListaPrecios).HasMaxLength(ListaPrecios.LongitudMaximaNombre);
+        builder.HasOne<ListaPrecios>()
+            .WithMany()
+            .HasForeignKey(v => v.ListaPreciosId)
+            .OnDelete(DeleteBehavior.Restrict);
+
         builder.HasMany(v => v.Detalles)
             .WithOne()
             .HasForeignKey(d => d.VentaId)

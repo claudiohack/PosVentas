@@ -293,6 +293,30 @@ public sealed class PosVentasApi(HttpClient http, SesionService sesion)
     public Task<VentaDto> RegistrarVentaAsync(RegistrarVentaRequest request, CancellationToken ct = default) =>
         EnviarAsync<VentaDto>(HttpMethod.Post, "api/ventas", request, ct);
 
+    // ---------- Listas de precios ----------
+
+    public Task<List<ListaPreciosDto>> ObtenerListasPreciosAsync(bool incluirInactivas = false, CancellationToken ct = default) =>
+        EnviarAsync<List<ListaPreciosDto>>(HttpMethod.Get, $"api/listas-precios{(incluirInactivas ? "?incluirInactivas=true" : "")}", null, ct);
+
+    public Task<ListaPreciosDto> CrearListaPreciosAsync(string nombre, decimal porcentajeGanancia, CancellationToken ct = default) =>
+        EnviarAsync<ListaPreciosDto>(HttpMethod.Post, "api/listas-precios", new { nombre, porcentajeGanancia }, ct);
+
+    public Task<ListaPreciosDto> ActualizarListaPreciosAsync(Guid id, string nombre, decimal porcentajeGanancia, CancellationToken ct = default) =>
+        EnviarAsync<ListaPreciosDto>(HttpMethod.Put, $"api/listas-precios/{id}", new { nombre, porcentajeGanancia }, ct);
+
+    public Task<ListaPreciosDto> CambiarEstadoListaPreciosAsync(Guid id, bool activa, CancellationToken ct = default) =>
+        EnviarAsync<ListaPreciosDto>(HttpMethod.Patch, $"api/listas-precios/{id}/estado", new { activa }, ct);
+
+    public Task<VistaPreviaListaDto> VistaPreviaListaAsync(decimal porcentaje, CancellationToken ct = default) =>
+        EnviarAsync<VistaPreviaListaDto>(HttpMethod.Get,
+            $"api/listas-precios/vista-previa?porcentaje={porcentaje.ToString(System.Globalization.CultureInfo.InvariantCulture)}", null, ct);
+
+    public Task<List<PrecioEnListaDto>> ObtenerPreciosEnListaAsync(Guid listaId, IReadOnlyList<Guid> productoIds, CancellationToken ct = default) =>
+        EnviarAsync<List<PrecioEnListaDto>>(HttpMethod.Post, $"api/listas-precios/{listaId}/precios", new { productoIds }, ct);
+
+    public Task<ClienteDto> AsignarListaPreciosClienteAsync(Guid clienteId, Guid? listaPreciosId, CancellationToken ct = default) =>
+        EnviarAsync<ClienteDto>(HttpMethod.Put, $"api/clientes/{clienteId}/lista-precios", new { listaPreciosId }, ct);
+
     // ---------- Clientes y cuentas corrientes ----------
 
     public Task<List<ClienteDto>> ObtenerClientesAsync(string? buscar = null, bool soloCuentaCorriente = false, CancellationToken ct = default)

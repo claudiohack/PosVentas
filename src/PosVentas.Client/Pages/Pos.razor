@@ -111,7 +111,7 @@ else
                                     <span class="badge alerta">Stock bajo</span>
                                 }
                             </span>
-                            <span class="num">@Pesos(p.PrecioVenta) + IVA @p.PorcentajeIva.ToString("0.##")%</span>
+                            <span class="num">@Pesos(Precio(p)) + IVA @p.PorcentajeIva.ToString("0.##")%</span>
                             <button class="btn-agregar" @onclick="() => Agregar(p)">+ Agregar</button>
                         </li>
                     }
@@ -132,7 +132,7 @@ else
                         <tr>
                             <td>@r.Producto.Nombre</td>
                             <td class="num"><input class="cantidad" type="number" min="0.001" step="0.001" @bind="r.Cantidad" @bind:event="oninput" aria-label="Cantidad de @r.Producto.Nombre" /></td>
-                            <td class="num">@Pesos(r.Producto.PrecioVenta)</td>
+                            <td class="num">@Pesos(r.PrecioUnitario)</td>
                             <td class="num">@Pesos(r.Iva)</td>
                             <td class="num">@Pesos(r.Total)</td>
                             <td><button class="btn-secundario" @onclick="() => Quitar(r)" aria-label="Quitar @r.Producto.Nombre">✕</button></td>
@@ -159,7 +159,7 @@ else
 
             <label>
                 Cliente
-                <select @bind="clienteId">
+                <select @bind="clienteId" @bind:after="AlCambiarClienteAsync">
                     <option value="@Guid.Empty">Consumidor Final</option>
                     @foreach (var c in clientes)
                     {
@@ -167,6 +167,26 @@ else
                     }
                 </select>
             </label>
+            @if (listas.Count > 0)
+            {
+                <label>
+                    Lista de precios
+                    @if (Sesion.Tiene(Permisos.VentasElegirLista))
+                    {
+                        <select @bind="listaId" @bind:after="AplicarListaAsync" aria-label="Lista de precios">
+                            <option value="@Guid.Empty">Precios de cada artículo</option>
+                            @foreach (var l in listas)
+                            {
+                                <option value="@l.Id">@l.Nombre</option>
+                            }
+                        </select>
+                    }
+                    else
+                    {
+                        <span class="lista-fija">@NombreLista(listaId) <small>(la del cliente)</small></span>
+                    }
+                </label>
+            }
             @if (ClienteElegido is { PermiteCuentaCorriente: true } conCuenta)
             {
                 <p class="cuenta-disponible">
@@ -266,6 +286,47 @@ else
     private List<ClienteDto> clientes = [];
     private Guid clienteId;
     private ClienteDto? ClienteElegido => clientes.FirstOrDefault(c => c.Id == clienteId);
+
+    // Listas de precios: Guid.Empty = precios propios de cada artículo. El precio en la lista lo calcula la API
+    // (el cajero no ve costos); acá se guardan los que ya se pidieron.
+    private List<ListaPreciosDto> listas = [];
+    private Guid listaId;
+    private readonly Dictionary<Guid, decimal> preciosLista = [];
+
+    private decimal Precio(ProductoDto p) =>
+        listaId != Guid.Empty && preciosLista.TryGetValue(p.Id, out var precio) ? precio : p.PrecioVenta;
+
+    private string NombreLista(Guid id) =>
+        id == Guid.Empty ? "Precios de cada artículo" : listas.FirstOrDefault(l => l.Id == id)?.Nombre ?? "Lista del cliente";
+
+    /// <summary>Al elegir cliente se aplica su lista (o los precios propios si no tiene).</summary>
+    private async Task AlCambiarClienteAsync()
+    {
+        var delCliente = ClienteElegido?.ListaPreciosId ?? Guid.Empty;
+        if (delCliente == listaId) return;
+        listaId = delCliente;
+        await AplicarListaAsync();
+    }
+
+    /// <summary>Recalcula los precios en pantalla (tarjetas, resultados y carrito) con la lista elegida.</summary>
+    private async Task AplicarListaAsync()
+    {
+        preciosLista.Clear();
+        await EjecutarAsync(() => AsegurarPreciosAsync(favoritos.Concat(resultados).Concat(carrito.Select(r => r.Producto))));
+        foreach (var r in carrito)
+            r.PrecioUnitario = Precio(r.Producto);
+    }
+
+    private async Task AsegurarPreciosAsync(IEnumerable<ProductoDto> productos)
+    {
+        if (listaId == Guid.Empty) return;
+        var faltan = productos.Select(p => p.Id).Where(id => !preciosLista.ContainsKey(id)).Distinct().ToList();
+        if (faltan.Count == 0) return;
+        var lista = listaId;
+        foreach (var precio in await Api.ObtenerPreciosEnListaAsync(lista, faltan))
+            if (lista == listaId)
+                preciosLista[precio.ProductoId] = precio.PrecioVenta;
+    }
     private bool UsaCuentaCorriente => pagos.Any(p => p.Medio == MedioPago.CuentaCorriente && p.Monto > 0);
     private decimal MontoCuentaCorriente => pagos.Where(p => p.Medio == MedioPago.CuentaCorriente).Sum(p => p.Monto);
 
@@ -282,6 +343,8 @@ else
             sesionesAbiertas = await Api.ObtenerMiCajaAbiertaAsync();
             sesionId = sesionesAbiertas.FirstOrDefault()?.Id ?? Guid.Empty;
             await CargarClientesAsync();
+            if (Sesion.Tiene(Permisos.ProductosConsultar))
+                listas = await Api.ObtenerListasPreciosAsync();
             await CargarFavoritosAsync();
         });
     }
@@ -291,11 +354,12 @@ else
     {
         if (Sesion.Tiene(Permisos.ProductosConsultar))
             favoritos = await Api.ObtenerProductosFavoritosAsync();
+        await AsegurarPreciosAsync(favoritos);
     }
 
     /// <summary>Precio final que paga el cliente (con IVA), el que se ve en la tarjeta.</summary>
-    private static decimal PrecioFinal(ProductoDto p) =>
-        decimal.Round(p.PrecioVenta * (1 + p.PorcentajeIva / 100m), 2, MidpointRounding.AwayFromZero);
+    private decimal PrecioFinal(ProductoDto p) =>
+        decimal.Round(Precio(p) * (1 + p.PorcentajeIva / 100m), 2, MidpointRounding.AwayFromZero);
 
     // Todos los clientes identificados: los de cuenta corriente y los que piden factura A/B nominada.
     private async Task CargarClientesAsync() =>
@@ -308,7 +372,11 @@ else
             resultados = [];
             return;
         }
-        await EjecutarAsync(async () => resultados = (await Api.ObtenerProductosAsync(buscar)).Take(10).ToList());
+        await EjecutarAsync(async () =>
+        {
+            resultados = (await Api.ObtenerProductosAsync(buscar)).Take(10).ToList();
+            await AsegurarPreciosAsync(resultados);
+        });
     }
 
     private CampoBusqueda? campoBusqueda;
@@ -319,7 +387,7 @@ else
         if (existente is not null)
             existente.Cantidad += 1;
         else
-            carrito.Add(new RenglonCarrito(producto));
+            carrito.Add(new RenglonCarrito(producto) { PrecioUnitario = Precio(producto) });
         ultimaVenta = null;
 
         // Búsqueda limpia y cursor en el campo para el próximo artículo.
@@ -356,7 +424,8 @@ else
                 ClienteId: clienteId == Guid.Empty ? null : clienteId, // null = Consumidor Final
                 TipoComprobante: tipoComprobante,
                 carrito.Select(r => new ItemVentaRequest(r.Producto.Id, r.Cantidad)).ToList(),
-                pagos.Where(p => p.Monto > 0).Select(p => new PagoRequest(p.Medio, p.Monto)).ToList());
+                pagos.Where(p => p.Monto > 0).Select(p => new PagoRequest(p.Medio, p.Monto)).ToList(),
+                ListaPreciosId: listaId); // Guid.Empty = precios propios (explícito: la API compara con la lista del cliente)
 
             try
             {
@@ -382,6 +451,8 @@ else
         resultados = [];
         clienteId = Guid.Empty;
         tipoComprobante = Comprobantes.Ticket;
+        listaId = Guid.Empty;
+        preciosLista.Clear();
     }
 
     private async Task EjecutarAsync(Func<Task> accion)

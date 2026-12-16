@@ -31,6 +31,7 @@ public sealed class ApplicationDbContext(
     public DbSet<MovimientoCuentaCorriente> MovimientosCuentaCorriente => Set<MovimientoCuentaCorriente>();
     public DbSet<ReciboCobranza> RecibosCobranza => Set<ReciboCobranza>();
     public DbSet<Proveedor> Proveedores => Set<Proveedor>();
+    public DbSet<ListaPrecios> ListasPrecios => Set<ListaPrecios>();
     public DbSet<Compra> Compras => Set<Compra>();
     public DbSet<CompraDetalle> CompraDetalles => Set<CompraDetalle>();
     public DbSet<ComprobanteFiscal> ComprobantesFiscales => Set<ComprobanteFiscal>();

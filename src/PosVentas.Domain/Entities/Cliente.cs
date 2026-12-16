@@ -28,6 +28,9 @@ public sealed class Cliente : TenantEntity
 
     public bool EstaActivo { get; private set; }
 
+    /// <summary>Lista de precios que se le aplica por defecto en el mostrador (null = precios propios de cada artículo).</summary>
+    public Guid? ListaPreciosId { get; private set; }
+
     /// <summary>Concurrencia optimista: dos ventas a crédito simultáneas no pueden superar juntas el límite.</summary>
     public byte[] RowVersion { get; private set; } = [];
 
@@ -146,6 +149,16 @@ public sealed class Cliente : TenantEntity
 
         return MovimientoCuentaCorriente.Crear(Id, TipoMovimientoCuentaCorriente.Abono, monto, SaldoActual,
             ventaId, null, usuarioId, "Anulación de venta a cuenta corriente");
+    }
+
+    public void AsignarListaPrecios(Guid? listaPreciosId)
+    {
+        if (listaPreciosId == Guid.Empty)
+            throw new DomainException("La lista de precios no es válida.");
+        if (listaPreciosId.HasValue && EsConsumidorFinalGenerico)
+            throw new DomainException("El cliente Consumidor Final usa los precios propios de cada artículo.");
+        ListaPreciosId = listaPreciosId;
+        MarcarModificado();
     }
 
     public void Desactivar()
