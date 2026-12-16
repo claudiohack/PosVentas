@@ -38,6 +38,7 @@ public static class AccionesAuditoria
     public const string UsuarioDesactivado = "usuario.desactivado";
 
     public const string VentaAnulada = "venta.anulada";
+    public const string VentaConRebaja = "venta.rebaja";
 
     public const string CajaAbierta = "caja.abierta";
     public const string CajaCerrada = "caja.cerrada";

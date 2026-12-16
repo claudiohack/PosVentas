@@ -118,9 +118,11 @@ public sealed class Venta : TenantEntity
 
     /// <summary>
     /// Agrega un renglón y descuenta el stock del producto mediante su método de dominio. El precio es el propio
-    /// del artículo o, si la venta tiene lista, el de la lista.
+    /// del artículo o, si la venta tiene lista, el de la lista. Con <paramref name="precioRebajado"/> menor a ese
+    /// precio el renglón queda con rebaja: nunca por debajo del costo ni por encima del precio que correspondía.
+    /// (Quién puede rebajar lo controla la aplicación con su permiso.)
     /// </summary>
-    public void AgregarItem(Producto producto, decimal cantidad)
+    public void AgregarItem(Producto producto, decimal cantidad, decimal? precioRebajado = null)
     {
         ArgumentNullException.ThrowIfNull(producto);
         if (EsFiscal)
@@ -131,7 +133,19 @@ public sealed class Venta : TenantEntity
         producto.DescontarStock(cantidad);
 
         var precio = _lista is null ? producto.PrecioVenta.Monto : _lista.PrecioPara(producto).Monto;
-        _detalles.Add(VentaDetalle.Crear(Id, producto, cantidad, precio));
+        decimal? sinRebaja = null;
+        if (precioRebajado is { } rebajado && rebajado != precio)
+        {
+            if (rebajado > precio)
+                throw new DomainException($"El precio de '{producto.Nombre}' no puede superar el que le corresponde ({precio:0.00}). La rebaja solo baja precios.");
+            if (rebajado <= 0)
+                throw new DomainException($"El precio de '{producto.Nombre}' tiene que ser mayor a cero.");
+            if (rebajado < producto.PrecioCompra.Monto)
+                throw new DomainException($"El precio de '{producto.Nombre}' no puede quedar por debajo del costo.");
+            sinRebaja = precio;
+            precio = decimal.Round(rebajado, 2, MidpointRounding.AwayFromZero);
+        }
+        _detalles.Add(VentaDetalle.Crear(Id, producto, cantidad, precio, sinRebaja));
         RecalcularTotales();
     }
 
