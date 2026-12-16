@@ -16,6 +16,13 @@
     {
         <h1>Revisá tu correo</h1>
         <p>Te mandamos un enlace a <strong>@solicitud.Email</strong> para confirmar la cuenta.</p>
+        @if (solicitud.Comercio is not null)
+        {
+            <div class="datos-ingreso">
+                <p>Tus datos para ingresar (también van en el mail):</p>
+                <p>Comercio: <strong>@solicitud.Comercio</strong><br />Usuario: <strong>@solicitud.Username</strong> y la contraseña que elegiste</p>
+            </div>
+        }
         <p class="ayuda">
             Tocá el botón <em>Confirmar mi cuenta</em> del mail para crear el comercio y empezar la prueba gratuita.
             El enlace vence en @solicitud.HorasVigencia horas. Si no lo ves en unos minutos, buscalo en Spam o Promociones
@@ -41,21 +48,60 @@
             {
                 <label>Código de invitación <InputText @bind-Value="f.TokenInvitacion" autocomplete="off" /><ValidationMessage For="() => f.TokenInvitacion" /></label>
             }
-            <label>Nombre del comercio <InputText @bind-Value="f.NombreComercio" /><ValidationMessage For="() => f.NombreComercio" /></label>
-            <label>
-                Identificador (para ingresar)
-                <InputText @bind-Value="f.Slug" placeholder="almacen-don-jose" />
-                <small class="ayuda">Lo vas a escribir cada vez que ingreses: corto, en minúsculas y sin espacios.</small>
-                <ValidationMessage For="() => f.Slug" />
-            </label>
-            <label>CUIT (opcional) <InputText @bind-Value="f.Cuit" /><ValidationMessage For="() => f.Cuit" /></label>
-            <label>Tu nombre <InputText @bind-Value="f.NombreAdministrador" autocomplete="name" /><ValidationMessage For="() => f.NombreAdministrador" /></label>
-            @if (!f.ConInvitacion)
+            @if (f.ConInvitacion)
             {
-                <label>Email <InputText type="email" @bind-Value="f.Email" autocomplete="email" /><ValidationMessage For="() => f.Email" /></label>
+                <label>Nombre del comercio <InputText @bind-Value="f.NombreComercio" /><ValidationMessage For="() => f.NombreComercio" /></label>
+                <label>
+                    Identificador (para ingresar)
+                    <InputText @bind-Value="f.Slug" placeholder="almacen-don-jose" autocapitalize="none" spellcheck="false" />
+                    <small class="ayuda">Lo vas a escribir cada vez que ingreses: corto, en minúsculas y sin espacios.</small>
+                    <ValidationMessage For="() => f.Slug" />
+                </label>
+                <label>CUIT (opcional) <InputText @bind-Value="f.Cuit" inputmode="numeric" /><ValidationMessage For="() => f.Cuit" /></label>
+                <label>Tu nombre <InputText @bind-Value="f.NombreAdministrador" autocomplete="name" /><ValidationMessage For="() => f.NombreAdministrador" /></label>
+                <label>Usuario <InputText @bind-Value="f.Username" autocomplete="username" autocapitalize="none" spellcheck="false" /><ValidationMessage For="() => f.Username" /></label>
             }
-            <label>Usuario <InputText @bind-Value="f.Username" autocomplete="username" /><ValidationMessage For="() => f.Username" /></label>
-            <label>Contraseña <InputText type="password" @bind-Value="f.Password" autocomplete="new-password" /><ValidationMessage For="() => f.Password" /></label>
+            else
+            {
+                @* Registro corto: nombre, email y contraseña. Identificador y usuario se generan (el identificador se puede cambiar). *@
+                <label>
+                    Nombre del comercio
+                    <input class="form-control" @bind="f.NombreComercio" @bind:event="oninput" autocomplete="organization" maxlength="150" />
+                    <ValidationMessage For="() => f.NombreComercio" />
+                </label>
+                @if (!editandoSlug)
+                {
+                    <p class="ayuda identificador-sugerido">
+                        Vas a ingresar como: <strong>@RegistroComercioFormulario.SugerirSlug(f.NombreComercio)</strong>
+                        <button type="button" class="btn-link" @onclick="EditarSlug">cambiar</button>
+                    </p>
+                }
+                else
+                {
+                    <label>
+                        Identificador (para ingresar)
+                        <InputText @bind-Value="f.Slug" autocapitalize="none" spellcheck="false" />
+                        <small class="ayuda">Minúsculas, números y guiones. No se puede cambiar después.</small>
+                        <ValidationMessage For="() => f.Slug" />
+                    </label>
+                }
+                <label>
+                    Email
+                    <InputText type="email" @bind-Value="f.Email" autocomplete="email" inputmode="email" autocapitalize="none" spellcheck="false" />
+                    <ValidationMessage For="() => f.Email" />
+                </label>
+            }
+            <label>
+                Contraseña
+                <span class="campo-password">
+                    <InputText type="@(verPassword ? "text" : "password")" @bind-Value="f.Password" autocomplete="new-password"
+                               autocapitalize="none" spellcheck="false" />
+                    <button type="button" class="btn-link" @onclick="() => verPassword = !verPassword"
+                            aria-pressed="@verPassword">@(verPassword ? "Ocultar" : "Mostrar")</button>
+                </span>
+                <small class="ayuda">Al menos 10 caracteres, con letras y números.</small>
+                <ValidationMessage For="() => f.Password" />
+            </label>
 
             @* Campo trampa: fuera de la vista y del teclado. Solo un robot lo completa. *@
             <div style="position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden" aria-hidden="true">
@@ -103,6 +149,8 @@
     private SolicitudRegistroDto? solicitud;
     private string? error;
     private bool enviando;
+    private bool editandoSlug;
+    private bool verPassword;
 
     protected override async Task OnInitializedAsync()
     {
@@ -125,6 +173,12 @@
         if (!abierto)
             f.ConInvitacion = true;
         cargando = false;
+    }
+
+    private void EditarSlug()
+    {
+        f.Slug = RegistroComercioFormulario.SugerirSlug(f.NombreComercio);
+        editandoSlug = true;
     }
 
     private void CambiarModo(bool conInvitacion)
@@ -155,7 +209,11 @@
             }
             else
             {
+                if (!editandoSlug)
+                    f.Slug = string.Empty; // lo genera el servidor (con sufijo si ya existe)
                 solicitud = await Api.SolicitarRegistroAsync(f);
+                if (solicitud.Comercio is not null)
+                    f.Slug = solicitud.Comercio;
                 await RecordarComercioAsync();
             }
         }

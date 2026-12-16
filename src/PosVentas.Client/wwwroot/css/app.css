@@ -240,6 +240,11 @@ input[type=number] { font-variant-numeric: tabular-nums; }
 .etiqueta-con-icono { display: inline-flex; align-items: center; gap: 0.35rem; }
 .etiqueta-con-icono .icono { width: 17px; height: 17px; color: var(--pv-primario); }
 .campo-comercio .ayuda { font-size: 0.8rem; font-weight: 400; }
+.login .identificador-sugerido { margin: -0.6rem 0 1rem; font-size: 0.8rem; color: var(--pv-texto-secundario); overflow-wrap: anywhere; }
+.login .campo-password { display: flex; gap: 0.6rem; align-items: center; }
+.login .campo-password input { flex: 1; min-width: 0; }
+.datos-ingreso { margin: 1rem 0; padding: 0.75rem 1rem; border-radius: 8px; background: #f1f5ff; }
+.datos-ingreso p { margin: 0.25rem 0; }
 .comercio-recordado {
     display: flex; align-items: center; gap: 0.75rem; margin-bottom: 1.1rem;
     padding: 0.7rem 0.9rem; border-radius: var(--pv-radio-chico);

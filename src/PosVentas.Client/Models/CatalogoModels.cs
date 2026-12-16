@@ -122,18 +122,20 @@ public sealed class RegistroComercioFormulario : IValidatableObject
     [StringLength(150)]
     public string NombreComercio { get; set; } = string.Empty;
 
-    [Required(ErrorMessage = "Elegí un identificador.")]
+    /// <summary>
+    /// Con invitación, obligatorio. En el registro abierto, opcional: vacío = lo genera el servidor a partir del nombre.
+    /// </summary>
     [RegularExpression("^[a-z0-9][a-z0-9-]{1,48}[a-z0-9]$", ErrorMessage = "De 3 a 50 caracteres: minúsculas, números y guiones.")]
     public string Slug { get; set; } = string.Empty;
 
     [RegularExpression(@"^\d{2}-?\d{8}-?\d$", ErrorMessage = "El CUIT debe tener 11 dígitos.")]
     public string? Cuit { get; set; }
 
-    [Required(ErrorMessage = "Ingresá tu nombre.")]
+    /// <summary>Con invitación, obligatorio. En el registro abierto sale del email (se cambia después en Usuarios).</summary>
     [StringLength(150)]
     public string NombreAdministrador { get; set; } = string.Empty;
 
-    [Required(ErrorMessage = "Elegí un usuario.")]
+    /// <summary>Con invitación, obligatorio. En el registro abierto sale del email.</summary>
     [RegularExpression("^[a-zA-Z0-9._-]{3,50}$", ErrorMessage = "De 3 a 50 caracteres: letras, números, punto, guion o guion bajo.")]
     public string Username { get; set; } = "admin";
 
@@ -141,12 +143,41 @@ public sealed class RegistroComercioFormulario : IValidatableObject
     [StringLength(128, MinimumLength = 10, ErrorMessage = "Al menos 10 caracteres, con letras y números.")]
     public string Password { get; set; } = string.Empty;
 
+    /// <summary>
+    /// Vista previa del identificador que va a generar el servidor (misma regla que Comercio.SugerirSlug). Si ya está
+    /// en uso, el servidor le agrega un sufijo y la pantalla siguiente muestra el definitivo.
+    /// </summary>
+    public static string SugerirSlug(string? nombre)
+    {
+        var sinAcentos = new string((nombre ?? string.Empty).Normalize(System.Text.NormalizationForm.FormD)
+            .Where(c => System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c) != System.Globalization.UnicodeCategory.NonSpacingMark)
+            .ToArray()).ToLowerInvariant();
+        var sb = new System.Text.StringBuilder();
+        foreach (var c in sinAcentos)
+        {
+            if (char.IsAsciiLetterOrDigit(c)) sb.Append(c);
+            else if (sb.Length > 0 && sb[^1] != '-') sb.Append('-');
+        }
+        var slug = sb.ToString().Trim('-');
+        if (slug.Length > 46)
+            slug = slug[..46].TrimEnd('-');
+        if (slug.Length == 0)
+            return "mi-comercio";
+        return slug.Length < 3 ? $"{slug}-pos" : slug;
+    }
+
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
         if (ConInvitacion && string.IsNullOrWhiteSpace(TokenInvitacion))
             yield return new ValidationResult("Pegá el código de invitación.", [nameof(TokenInvitacion)]);
         if (!ConInvitacion && string.IsNullOrWhiteSpace(Email))
             yield return new ValidationResult("Ingresá tu email: ahí te mandamos el enlace para confirmar la cuenta.", [nameof(Email)]);
+        if (ConInvitacion && string.IsNullOrWhiteSpace(Slug))
+            yield return new ValidationResult("Elegí un identificador.", [nameof(Slug)]);
+        if (ConInvitacion && string.IsNullOrWhiteSpace(NombreAdministrador))
+            yield return new ValidationResult("Ingresá tu nombre.", [nameof(NombreAdministrador)]);
+        if (ConInvitacion && string.IsNullOrWhiteSpace(Username))
+            yield return new ValidationResult("Elegí un usuario.", [nameof(Username)]);
     }
 }
 
@@ -156,4 +187,5 @@ public sealed record RecuperacionConfirmadaDto(string Comercio, string Username)
 
 public sealed record EstadoRegistroDto(bool Abierto, DateTime PruebaHastaUtc);
 
-public sealed record SolicitudRegistroDto(string Email, int HorasVigencia);
+/// <param name="Comercio">Identificador con el que va a ingresar (generado si no lo eligió).</param>
+public sealed record SolicitudRegistroDto(string Email, int HorasVigencia, string? Comercio = null, string? Username = null);
