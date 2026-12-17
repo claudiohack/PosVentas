@@ -41,16 +41,23 @@ namespace PosVentas.Infrastructure.Persistence.Migrations
                 nullable: false,
                 defaultValue: new Guid("00000000-0000-0000-0000-000000000000"));
 
-            // Cada comercio existente recibe su proveedor general, y todos sus artículos quedan con él
+            // Cada comercio existente recibe su proveedor general, y todos sus artículos quedan con él.
+            // Si se vuelve a subir después de una vuelta atrás, el general que quedó (con compras y CUIT de relleno)
+            // se recupera en vez de crear otro. Va en EXEC para que el script idempotente compile antes de existir la columna.
             migrationBuilder.Sql("""
+                EXEC(N'
+                UPDATE Proveedores SET EsGenerico = 1, Cuit = NULL
+                WHERE RazonSocial = N''Proveedor general'' AND Cuit = N''00000000000'';
+
                 INSERT INTO Proveedores (Id, TenantId, RazonSocial, Cuit, Telefono, Email, Direccion, EstaActivo, EsGenerico, FechaCreacionUtc, FechaModificacionUtc)
-                SELECT NEWID(), c.Id, N'Proveedor general', NULL, NULL, NULL, NULL, 1, 1, SYSUTCDATETIME(), NULL
+                SELECT NEWID(), c.Id, N''Proveedor general'', NULL, NULL, NULL, NULL, 1, 1, SYSUTCDATETIME(), NULL
                 FROM Comercios c
                 WHERE NOT EXISTS (SELECT 1 FROM Proveedores p WHERE p.TenantId = c.Id AND p.EsGenerico = 1);
 
                 UPDATE pr SET pr.ProveedorId = g.Id
                 FROM Productos pr
                 JOIN Proveedores g ON g.TenantId = pr.TenantId AND g.EsGenerico = 1;
+                ');
                 """);
 
             migrationBuilder.CreateIndex(
@@ -88,8 +95,14 @@ namespace PosVentas.Infrastructure.Persistence.Migrations
                 name: "FK_Productos_Proveedores_ProveedorId",
                 table: "Productos");
 
-            // El CUIT vuelve a ser obligatorio: los proveedores generales (sin CUIT) se van
-            migrationBuilder.Sql("DELETE FROM Proveedores WHERE EsGenerico = 1;");
+            // El CUIT vuelve a ser obligatorio. Los proveedores generales sin compras se van; los que ya tienen compras
+            // (no se pueden borrar) quedan con un CUIT de relleno, uno por comercio, para que la versión anterior los muestre.
+            migrationBuilder.Sql("""
+                UPDATE [Proveedores] SET [Cuit] = N'00000000000'
+                WHERE [EsGenerico] = 1 AND EXISTS (SELECT 1 FROM [Compras] c WHERE c.[ProveedorId] = [Proveedores].[Id]);
+                DELETE FROM [Proveedores]
+                WHERE [EsGenerico] = 1 AND NOT EXISTS (SELECT 1 FROM [Compras] c WHERE c.[ProveedorId] = [Proveedores].[Id]);
+                """);
 
             migrationBuilder.DropIndex(
                 name: "IX_Proveedores_TenantId_Cuit",
