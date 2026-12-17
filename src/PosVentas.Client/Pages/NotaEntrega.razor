@@ -1,0 +1,156 @@
+@page "/pedidos/{PedidoId:guid}/nota-entrega"
+@inject PosVentasApi Api
+@inject SesionService Sesion
+@inject NavigationManager Navegacion
+@inject IJSRuntime JS
+
+<PageTitle>Nota de entrega · PosVentas</PageTitle>
+
+<div class="no-imprimir encabezado">
+    <p><a href="pedidos/@PedidoId">← Pedido</a></p>
+    @if (nota is not null)
+    {
+        <label class="check"><input type="checkbox" @bind="conPrecios" /> Mostrar precios</label>
+        <button type="button" class="btn-primario ancho-auto" @onclick="ImprimirAsync">Imprimir / Guardar PDF</button>
+    }
+</div>
+@if (error is not null)
+{
+    <p class="error no-imprimir" role="alert">@error</p>
+}
+
+@if (nota is null)
+{
+    @if (error is null)
+    {
+        <p>Cargando…</p>
+    }
+}
+else
+{
+    var n = nota;
+    var c = n.Cliente;
+    <article class="comprobante documento-cuenta" aria-label="Nota de entrega">
+        <header class="comprobante-cabecera">
+            <div>
+                <strong class="comprobante-emisor">@n.Emisor.Nombre</strong>
+                @if (n.Emisor.Domicilio is not null)
+                {
+                    <div>@n.Emisor.Domicilio</div>
+                }
+                @if (n.Emisor.Cuit is not null)
+                {
+                    <div>CUIT: @n.Emisor.Cuit</div>
+                }
+            </div>
+            <div class="comprobante-letra"><span>X</span></div>
+            <div class="comprobante-datos">
+                <strong>NOTA DE ENTREGA</strong>
+                <div>Pedido N° @n.NumeroPedido</div>
+                <div>Fecha: @n.FechaUtc.ToLocalTime().ToString("dd/MM/yyyy")</div>
+                @if (n.FechaEntrega is { } fe)
+                {
+                    <div>Entrega: @fe.ToString("dd/MM/yyyy")</div>
+                }
+                <div>Comprobante: @n.Comprobante</div>
+            </div>
+        </header>
+
+        <section class="comprobante-receptor">
+            <div><strong>@c.RazonSocial</strong></div>
+            <div>
+                @if (c.Direccion is not null)
+                {
+                    <span>@c.Direccion</span>
+                }
+                @if (c.Telefono is not null)
+                {
+                    <span> · Tel. @c.Telefono</span>
+                }
+                @if (c.Documento is not null)
+                {
+                    <span> · @c.Documento</span>
+                }
+            </div>
+        </section>
+
+        <table>
+            <thead>
+                <tr>
+                    <th class="num">Cantidad</th><th>Artículo</th>
+                    @if (conPrecios)
+                    {
+                        <th class="num">Precio</th><th class="num">Total</th>
+                    }
+                    <th class="num">Recibido</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var r in n.Renglones)
+                {
+                    <tr>
+                        <td class="num">@r.Cantidad.ToString("0.###")</td>
+                        <td>@r.Producto</td>
+                        @if (conPrecios)
+                        {
+                            <td class="num">@Pesos(r.PrecioUnitario)</td><td class="num">@Pesos(r.Total)</td>
+                        }
+                        <td class="num casilla-recibido">______</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        @if (conPrecios)
+        {
+            <dl class="cifras comprobante-totales"><dt class="total">Total</dt><dd class="total">@Pesos(n.Total)</dd></dl>
+        }
+        @if (n.Observaciones is not null)
+        {
+            <p>Observaciones: @n.Observaciones</p>
+        }
+
+        <div class="firmas-entrega">
+            <div>Entregó: ____________________</div>
+            <div>Recibí conforme (firma y aclaración): ______________________________</div>
+        </div>
+
+        <footer class="comprobante-pie">
+            <strong>Documento no válido como factura.</strong>
+            <span>Nota de entrega interna para el control del reparto.</span>
+        </footer>
+    </article>
+}
+
+@code {
+    [Parameter] public Guid PedidoId { get; set; }
+
+    private NotaEntregaDto? nota;
+    private bool conPrecios;
+    private string? error;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!Sesion.EstaAutenticado)
+        {
+            Navegacion.NavigateTo("/");
+            return;
+        }
+        try
+        {
+            nota = await Api.ObtenerNotaEntregaAsync(PedidoId);
+        }
+        catch (ApiException ex)
+        {
+            error = ex.Message;
+            if (!Sesion.EstaAutenticado) Navegacion.NavigateTo("/");
+        }
+        catch (HttpRequestException)
+        {
+            error = "No se pudo conectar con el servidor.";
+        }
+    }
+
+    private async Task ImprimirAsync() => await JS.InvokeVoidAsync("print");
+
+    private static string Pesos(decimal valor) => valor.ToString("$ #,##0.00");
+}

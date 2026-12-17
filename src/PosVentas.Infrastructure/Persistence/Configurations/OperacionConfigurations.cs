@@ -204,3 +204,44 @@ internal sealed class VentaDetalleConfiguration : IEntityTypeConfiguration<Venta
             .OnDelete(DeleteBehavior.Restrict);
     }
 }
+
+internal sealed class PedidoConfiguration : IEntityTypeConfiguration<Pedido>
+{
+    public void Configure(EntityTypeBuilder<Pedido> builder)
+    {
+        builder.ToTable("Pedidos");
+        builder.HasKey(p => p.Id);
+        builder.Property(p => p.Id).ValueGeneratedNever();
+
+        builder.Property(p => p.Observaciones).HasMaxLength(Pedido.LongitudMaximaObservaciones);
+        builder.Property(p => p.MotivoCancelacion).HasMaxLength(Pedido.LongitudMaximaObservaciones);
+        builder.Property(p => p.Estado).HasConversion<string>().HasMaxLength(20);
+        builder.Property(p => p.RowVersion).IsRowVersion();
+
+        // Número correlativo único por comercio
+        builder.HasIndex(p => new { p.TenantId, p.Numero }).IsUnique();
+        builder.HasIndex(p => new { p.TenantId, p.Estado, p.FechaUtc });
+        // Una venta confirma a lo sumo un pedido
+        builder.HasIndex(p => p.VentaId).IsUnique().HasFilter("[VentaId] IS NOT NULL");
+
+        builder.HasOne<Cliente>().WithMany().HasForeignKey(p => p.ClienteId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<Usuario>().WithMany().HasForeignKey(p => p.UsuarioId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<Venta>().WithMany().HasForeignKey(p => p.VentaId).OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasMany(p => p.Items).WithOne().HasForeignKey(i => i.PedidoId).OnDelete(DeleteBehavior.Cascade);
+        builder.Navigation(p => p.Items).UsePropertyAccessMode(PropertyAccessMode.Field);
+    }
+}
+
+internal sealed class PedidoItemConfiguration : IEntityTypeConfiguration<PedidoItem>
+{
+    public void Configure(EntityTypeBuilder<PedidoItem> builder)
+    {
+        builder.ToTable("PedidoItems");
+        builder.HasKey(i => i.Id);
+        builder.Property(i => i.Id).ValueGeneratedNever();
+        builder.Property(i => i.NombreProducto).IsRequired().HasMaxLength(Producto.LongitudMaximaNombre);
+        builder.Property(i => i.Cantidad).HasPrecision(18, 3);
+        builder.HasOne<Producto>().WithMany().HasForeignKey(i => i.ProductoId).OnDelete(DeleteBehavior.Restrict);
+    }
+}

@@ -7,6 +7,15 @@
 
 <h1>Vender</h1>
 
+@if (pedido is not null)
+{
+    <section class="tarjeta aviso-pedido" role="status">
+        <strong>Confirmando el pedido @pedido.Numero de @pedido.Cliente</strong>
+        <span>Revisá cantidades (lo que realmente se entrega) y cobrá: al registrar la venta el pedido queda confirmado.</span>
+        <button class="btn-secundario" @onclick="SoltarPedido">No confirmar ahora</button>
+    </section>
+}
+
 @if (error is not null)
 {
     <p class="error" role="alert">@error</p>
@@ -25,6 +34,10 @@
             <span>@Comprobantes.Texto(ultimaVenta.TipoComprobante) @ultimaVenta.NumeroFormateado · CAE @ultimaVenta.Cae</span>
         }
         <a href="comprobante/@ultimaVenta.Id">Ver / imprimir comprobante</a>
+        @if (pedidoConfirmado is { } confirmado)
+        {
+            <a href="pedidos/@confirmado/nota-entrega">Imprimir nota de entrega</a>
+        }
         <button class="btn-secundario" @onclick="() => ultimaVenta = null">Nueva venta</button>
     </section>
 }
@@ -316,6 +329,43 @@ else
     private readonly List<RenglonCarrito> carrito = [];
     private readonly List<PagoEnPantalla> pagos = [new()];
     private VentaDto? ultimaVenta;
+
+    // Confirmación de un pedido (?pedido=): carga cliente y artículos; la venta lo confirma.
+    [SupplyParameterFromQuery(Name = "pedido")] public Guid? PedidoParametro { get; set; }
+    private PedidoDto? pedido;
+    private Guid? pedidoConfirmado;
+
+    private async Task CargarPedidoAsync(Guid id)
+    {
+        var p = await Api.ObtenerPedidoAsync(id);
+        if (p.Estado != EstadoPedido.Pendiente)
+        {
+            error = $"El pedido {p.Numero} ya no está pendiente.";
+            return;
+        }
+        pedido = p;
+        clienteId = p.ClienteId;
+        listaId = ClienteElegido?.ListaPreciosId ?? Guid.Empty;
+        preciosLista.Clear();
+        carrito.Clear();
+        var productos = new List<ProductoDto>();
+        foreach (var item in p.Items)
+            productos.Add(await Api.ObtenerProductoAsync(item.ProductoId));
+        await AsegurarPreciosAsync(productos);
+        foreach (var (producto, item) in productos.Zip(p.Items))
+        {
+            var renglon = new RenglonCarrito(producto) { Cantidad = item.Cantidad };
+            renglon.FijarPrecioBase(Precio(producto));
+            carrito.Add(renglon);
+        }
+    }
+
+    private void SoltarPedido()
+    {
+        pedido = null;
+        LimpiarVenta();
+        Navegacion.NavigateTo("pos", replace: true);
+    }
     private string? error;
     private bool procesando;
 
@@ -424,6 +474,8 @@ else
             if (Sesion.Tiene(Permisos.ProductosConsultar))
                 listas = await Api.ObtenerListasPreciosAsync();
             await CargarFavoritosAsync();
+            if (PedidoParametro is { } pedidoId && Sesion.Tiene(Permisos.PedidosGestionar))
+                await CargarPedidoAsync(pedidoId);
         });
     }
 
@@ -507,11 +559,14 @@ else
                 TipoComprobante: tipoComprobante,
                 carrito.Select(r => new ItemVentaRequest(r.Producto.Id, r.Cantidad, r.TieneRebaja ? r.PrecioUnitario : null)).ToList(),
                 pagos.Where(p => p.Monto > 0).Select(p => new PagoRequest(p.Medio, p.Monto)).ToList(),
-                ListaPreciosId: listaId); // Guid.Empty = precios propios (explícito: la API compara con la lista del cliente)
+                ListaPreciosId: listaId, // Guid.Empty = precios propios (explícito: la API compara con la lista del cliente)
+                PedidoId: pedido?.Id);
 
             try
             {
                 ultimaVenta = await Api.RegistrarVentaAsync(request);
+                pedidoConfirmado = pedido?.Id;
+                pedido = null;
             }
             catch (ApiException ex) when (ex.VentaPendienteId is { } ventaId)
             {
