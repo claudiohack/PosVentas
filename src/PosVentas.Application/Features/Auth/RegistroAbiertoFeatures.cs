@@ -57,6 +57,7 @@ public sealed class ObtenerEstadoRegistroQueryHandler(IOptions<RegistroOptions> 
 /// </summary>
 /// <param name="Slug">Identificador elegido a mano (opcional). Si viene y está ocupado, 409: no se cambia sin avisar.</param>
 /// <param name="Sitio">Campo trampa: la pantalla lo oculta, solo lo completan los robots.</param>
+/// <param name="Origen">utm con que llegó a /registro (opcional). Los valores inválidos se descartan sin rechazar el alta.</param>
 public sealed record SolicitarRegistroCommand(
     string NombreComercio,
     string? Slug,
@@ -65,7 +66,8 @@ public sealed record SolicitarRegistroCommand(
     string? Username,
     string Password,
     string Email,
-    string? Sitio = null) : IRequest<SolicitudRegistroDto>;
+    string? Sitio = null,
+    OrigenRegistro? Origen = null) : IRequest<SolicitudRegistroDto>;
 
 public sealed class SolicitarRegistroCommandValidator : AbstractValidator<SolicitarRegistroCommand>
 {
@@ -140,7 +142,7 @@ public sealed class SolicitarRegistroCommandHandler(
 
         var token = TokensInvitacion.Generar();
         db.RegistrosPendientes.Add(RegistroPendiente.Crear(email, r.NombreComercio, slug, r.Cuit, nombreAdministrador,
-            username, passwordHasher.Hash(r.Password), TokensInvitacion.Hash(token), ahora));
+            username, passwordHasher.Hash(r.Password), TokensInvitacion.Hash(token), ahora, r.Origen));
         await db.SaveChangesAsync(ct);
 
         var enlace = $"{o.UrlPublica.TrimEnd('/')}/registro/confirmar?token={Uri.EscapeDataString(token)}";

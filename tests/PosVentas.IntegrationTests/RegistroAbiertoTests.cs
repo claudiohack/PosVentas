@@ -265,6 +265,40 @@ public sealed class RegistroAbiertoTests(PosVentasApiFactory factory)
         Assert.Equal(HttpStatusCode.Created, (await anonimo.PostAsJsonAsync("/api/auth/registro-abierto/confirmar", new { token })).StatusCode);
     }
 
+    [Fact]
+    public async Task Registro_guarda_los_utm_validos_y_descarta_los_raros_sin_rechazar_el_alta()
+    {
+        using var anonimo = factory.CreateClient();
+        var id = Guid.NewGuid().ToString("N")[..10];
+
+        // Desde el anuncio: valores válidos, más uno raro y uno largo que se descartan
+        var conUtm = $"utm-{id}@almacen.test";
+        var r1 = await anonimo.PostAsJsonAsync("/api/auth/registro-abierto", new
+        {
+            nombreComercio = $"Kiosco utm {id}", password = "Clave-Segura-2026", email = conUtm,
+            origen = new
+            {
+                utmSource = "facebook", utmMedium = "paid", utmCampaign = "posventas-ar-dic",
+                utmContent = "<script>alert(1)</script>", utmTerm = new string('9', 81)
+            }
+        });
+        Assert.True(r1.StatusCode == HttpStatusCode.Accepted, await r1.Content.ReadAsStringAsync());
+
+        // Sin utm: sigue igual que siempre
+        var sinUtm = $"sin-utm-{id}@almacen.test";
+        Assert.Equal(HttpStatusCode.Accepted,
+            (await anonimo.PostAsJsonAsync("/api/auth/registro-abierto", Corto($"Kiosco sin utm {id}", sinUtm))).StatusCode);
+
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var g1 = await db.RegistrosPendientes.SingleAsync(p => p.Email == conUtm);
+        Assert.Equal(("facebook", "paid", "posventas-ar-dic"), (g1.UtmSource, g1.UtmMedium, g1.UtmCampaign));
+        Assert.Null(g1.UtmContent);
+        Assert.Null(g1.UtmTerm);
+        var g2 = await db.RegistrosPendientes.SingleAsync(p => p.Email == sinUtm);
+        Assert.True(g2.UtmSource is null && g2.UtmMedium is null && g2.UtmCampaign is null && g2.UtmContent is null && g2.UtmTerm is null);
+    }
+
     private static (string Email, string Slug) DatosNuevos()
     {
         var id = Guid.NewGuid().ToString("N")[..12];

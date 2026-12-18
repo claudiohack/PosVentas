@@ -160,6 +160,7 @@
             f.ConInvitacion = true;
             f.TokenInvitacion = Token;
         }
+        f.Origen = await CapturarOrigenAsync();
         try
         {
             var estado = await Api.ObtenerEstadoRegistroAsync();
@@ -230,6 +231,33 @@
         finally
         {
             enviando = false;
+        }
+    }
+
+    private const string ClaveOrigen = "posventas.origenRegistro";
+
+    /// <summary>
+    /// Toma los utm de la dirección al llegar a /registro y los guarda en la sesión del navegador, así siguen si la
+    /// página se vuelve a cargar. Si la dirección no trae utm, usa los guardados. Solo claves fijas, nunca fbclid.
+    /// </summary>
+    private async Task<OrigenRegistroDto?> CapturarOrigenAsync()
+    {
+        try
+        {
+            var q = System.Web.HttpUtility.ParseQueryString(new Uri(Navegacion.Uri).Query);
+            string? Valor(string clave) => q[clave] is { Length: > 0 } v ? (v.Length > 80 ? v[..80] : v).Trim() : null;
+            var desdeUrl = new OrigenRegistroDto(Valor("utm_source"), Valor("utm_medium"), Valor("utm_campaign"), Valor("utm_content"), Valor("utm_term"));
+            if (!desdeUrl.Vacio)
+            {
+                await JS.InvokeVoidAsync("sessionStorage.setItem", ClaveOrigen, System.Text.Json.JsonSerializer.Serialize(desdeUrl));
+                return desdeUrl;
+            }
+            var guardado = await JS.InvokeAsync<string?>("sessionStorage.getItem", ClaveOrigen);
+            return string.IsNullOrEmpty(guardado) ? null : System.Text.Json.JsonSerializer.Deserialize<OrigenRegistroDto>(guardado);
+        }
+        catch (Exception ex) when (ex is JSException or System.Text.Json.JsonException or UriFormatException)
+        {
+            return null; // la medición nunca frena el registro
         }
     }
 
