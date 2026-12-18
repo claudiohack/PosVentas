@@ -28,6 +28,10 @@
                 {
                     <NavLink href="caja"><Icono Nombre="caja" /><span>Caja</span></NavLink>
                 }
+                @if (Sesion.Tiene(Permisos.PedidosGestionar))
+                {
+                    <NavLink href="pedidos"><Icono Nombre="pedidos" /><span>Pedidos</span></NavLink>
+                }
                 @if (Sesion.Tiene(Permisos.VentasConsultar))
                 {
                     <NavLink href="ventas"><Icono Nombre="ventas" /><span>Ventas</span></NavLink>

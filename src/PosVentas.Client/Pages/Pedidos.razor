@@ -1,0 +1,118 @@
+@page "/pedidos"
+@inject PosVentasApi Api
+@inject SesionService Sesion
+@inject NavigationManager Navegacion
+
+<PageTitle>Pedidos · PosVentas</PageTitle>
+
+<section class="tarjeta">
+    <div class="encabezado">
+        <h1>Pedidos</h1>
+        <CampoBusqueda @bind-Valor="buscar" OnBuscar="CargarAsync" Placeholder="Cliente o número" Etiqueta="Buscar pedidos" />
+        <select @bind="estado" @bind:after="CargarAsync" aria-label="Estado">
+            <option value="">Todos</option>
+            <option value="@EstadoPedido.Pendiente">Pendientes</option>
+            <option value="@EstadoPedido.Confirmado">Confirmados</option>
+            <option value="@EstadoPedido.Cancelado">Cancelados</option>
+        </select>
+        <div class="acciones-encabezado">
+            <a class="btn-primario ancho-auto" href="pedidos/nuevo">Nuevo pedido</a>
+        </div>
+    </div>
+
+    <p class="ayuda">
+        El pedido no aparta stock ni fija precios: al <strong>confirmarlo</strong> (en Vender, con tu caja abierta) se registra la venta
+        con los precios de ese momento y podés imprimir la <strong>nota de entrega</strong> para el reparto.
+    </p>
+
+    @if (error is not null)
+    {
+        <p class="error" role="alert">@error</p>
+    }
+
+    @if (pedidos is null)
+    {
+        <p>Cargando…</p>
+    }
+    else if (pedidos.Count == 0)
+    {
+        <p>No hay pedidos para mostrar.</p>
+    }
+    else
+    {
+        <table>
+            <thead>
+                <tr><th class="num">N°</th><th>Fecha</th><th>Cliente</th><th class="num">Artículos</th><th>Entrega</th><th>Estado</th><th></th></tr>
+            </thead>
+            <tbody>
+                @foreach (var p in pedidos)
+                {
+                    <tr class="@(p.Estado == EstadoPedido.Cancelado ? "inactivo" : null)">
+                        <td class="num">@p.Numero</td>
+                        <td>@p.FechaUtc.ToLocalTime().ToString("dd/MM HH:mm")</td>
+                        <td>@p.Cliente</td>
+                        <td class="num">@p.Items</td>
+                        <td>@p.FechaEntrega?.ToString("dd/MM/yyyy")</td>
+                        <td><span class="badge @Clase(p.Estado)">@Texto(p.Estado)</span></td>
+                        <td class="acciones-fila">
+                            <a class="btn-secundario" href="pedidos/@p.Id">@(p.Estado == EstadoPedido.Pendiente ? "Abrir" : "Ver")</a>
+                            @if (p.Estado == EstadoPedido.Confirmado)
+                            {
+                                <a class="btn-secundario" href="pedidos/@p.Id/nota-entrega">Nota de entrega</a>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+</section>
+
+@code {
+    private List<PedidoResumenDto>? pedidos;
+    private string? buscar;
+    private EstadoPedido? estado = EstadoPedido.Pendiente;
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Sesion.EstaAutenticado)
+        {
+            Navegacion.NavigateTo("/");
+            return;
+        }
+        await CargarAsync();
+    }
+
+    private async Task CargarAsync()
+    {
+        error = null;
+        try
+        {
+            pedidos = await Api.ObtenerPedidosAsync(estado, buscar);
+        }
+        catch (ApiException ex)
+        {
+            error = ex.Message;
+            if (!Sesion.EstaAutenticado) Navegacion.NavigateTo("/");
+        }
+        catch (HttpRequestException)
+        {
+            error = "No se pudo conectar con el servidor.";
+        }
+    }
+
+    public static string Texto(EstadoPedido e) => e switch
+    {
+        EstadoPedido.Pendiente => "Pendiente",
+        EstadoPedido.Confirmado => "Confirmado",
+        _ => "Cancelado"
+    };
+
+    public static string Clase(EstadoPedido e) => e switch
+    {
+        EstadoPedido.Pendiente => "alerta",
+        EstadoPedido.Confirmado => "ok",
+        _ => ""
+    };
+}

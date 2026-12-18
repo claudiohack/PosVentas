@@ -194,7 +194,8 @@ public sealed record RegistrarVentaRequest(
     string TipoComprobante,
     IReadOnlyList<ItemVentaRequest> Items,
     IReadOnlyList<PagoRequest> Pagos,
-    Guid? ListaPreciosId = null)
+    Guid? ListaPreciosId = null,
+    Guid? PedidoId = null)
 {
     /// <summary>Explícito para la API: true cuando se pide factura electrónica.</summary>
     public bool EsFacturaAfip => TipoComprobante != Comprobantes.Ticket;

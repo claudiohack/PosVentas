@@ -19,7 +19,9 @@ public static class CatalogoPermisos
             new(Permisos.VentasElegirLista, "Elegir lista de precios al vender",
                 "Vender con una lista de precios distinta de la del cliente. Sin este permiso, se aplica sola la lista del cliente."),
             new(Permisos.VentasRebajar, "Hacer rebajas al vender",
-                "Bajar el precio de un artículo en el mostrador. Nunca por debajo del costo; queda registrado en Auditoría.")
+                "Bajar el precio de un artículo en el mostrador. Nunca por debajo del costo; queda registrado en Auditoría."),
+            new(Permisos.PedidosGestionar, "Gestionar pedidos",
+                "Tomar, editar y cancelar pedidos de clientes, y confirmarlos (al confirmar se registra la venta en la caja propia).")
         ]),
         new("Caja",
         [

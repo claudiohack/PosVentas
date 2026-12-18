@@ -26,6 +26,7 @@ public interface IApplicationDbContext
     DbSet<ReciboCobranza> RecibosCobranza { get; }
     DbSet<Proveedor> Proveedores { get; }
     DbSet<ListaPrecios> ListasPrecios { get; }
+    DbSet<Pedido> Pedidos { get; }
     DbSet<Compra> Compras { get; }
     DbSet<CompraDetalle> CompraDetalles { get; }
     DbSet<ComprobanteFiscal> ComprobantesFiscales { get; }
