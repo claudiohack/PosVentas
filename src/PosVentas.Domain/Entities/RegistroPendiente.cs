@@ -25,6 +25,13 @@ public sealed class RegistroPendiente : Entity<Guid>
     public DateTime? ConfirmadoUtc { get; private set; }
     public Guid? ComercioCreadoId { get; private set; }
 
+    // De dónde llegó (utm del anuncio o del sitio). Solo para medir; nunca bloquea el alta.
+    public string? UtmSource { get; private set; }
+    public string? UtmMedium { get; private set; }
+    public string? UtmCampaign { get; private set; }
+    public string? UtmContent { get; private set; }
+    public string? UtmTerm { get; private set; }
+
     /// <summary>Concurrencia optimista: dos clics al enlace a la vez → solo uno crea el comercio.</summary>
     public byte[] RowVersion { get; private set; } = [];
 
@@ -34,7 +41,8 @@ public sealed class RegistroPendiente : Entity<Guid>
     private RegistroPendiente() { }
 
     public static RegistroPendiente Crear(string email, string nombreComercio, string slug, string? cuit,
-        string nombreAdministrador, string username, string passwordHash, string tokenHash, DateTime ahoraUtc)
+        string nombreAdministrador, string username, string passwordHash, string tokenHash, DateTime ahoraUtc,
+        OrigenRegistro? origen = null)
     {
         if (string.IsNullOrWhiteSpace(email))
             throw new DomainException("El email es obligatorio.");
@@ -53,7 +61,12 @@ public sealed class RegistroPendiente : Entity<Guid>
             Username = username.Trim().ToLowerInvariant(),
             PasswordHash = passwordHash,
             TokenHash = tokenHash,
-            VenceUtc = ahoraUtc.AddHours(HorasVigencia)
+            VenceUtc = ahoraUtc.AddHours(HorasVigencia),
+            UtmSource = OrigenRegistro.Limpiar(origen?.UtmSource),
+            UtmMedium = OrigenRegistro.Limpiar(origen?.UtmMedium),
+            UtmCampaign = OrigenRegistro.Limpiar(origen?.UtmCampaign),
+            UtmContent = OrigenRegistro.Limpiar(origen?.UtmContent),
+            UtmTerm = OrigenRegistro.Limpiar(origen?.UtmTerm)
         };
     }
 
