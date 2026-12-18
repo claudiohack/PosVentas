@@ -53,7 +53,7 @@ public sealed class PosVentasApi(HttpClient http, SesionService sesion)
         // Registro corto: solo nombre, email y contraseña (y el identificador si lo cambió a mano); el resto lo completa el servidor
         using var respuesta = await http.PostAsJsonAsync("api/auth/registro-abierto", new
         {
-            f.NombreComercio, Slug = string.IsNullOrWhiteSpace(f.Slug) ? null : f.Slug, f.Password, f.Email, f.Sitio
+            f.NombreComercio, Slug = string.IsNullOrWhiteSpace(f.Slug) ? null : f.Slug, f.Password, f.Email, f.Sitio, f.Origen
         }, Json, ct);
         return await LeerAsync<SolicitudRegistroDto>(respuesta, ct);
     }
