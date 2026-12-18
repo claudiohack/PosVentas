@@ -139,7 +139,6 @@ namespace PosVentas.Infrastructure.Persistence.Migrations
                 column: "VentaId",
                 unique: true,
                 filter: "[VentaId] IS NOT NULL");
-
             // Permiso nuevo "pedidos.gestionar": lo recibe el rol de sistema Supervisor (el Administrador tiene todo).
             // Literal a propósito: una migración publicada no cambia si el código cambia.
             migrationBuilder.Sql("""
@@ -155,7 +154,6 @@ namespace PosVentas.Infrastructure.Persistence.Migrations
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("DELETE FROM [RolesPermisos] WHERE [Codigo] = 'pedidos.gestionar';");
-
             migrationBuilder.DropTable(
                 name: "PedidoItems");
 
