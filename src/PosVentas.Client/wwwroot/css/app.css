@@ -494,6 +494,20 @@ input.cantidad { min-height: 34px; padding: 0.3rem 0.5rem; }
 /* Importación desde Excel */
 .ayuda-importacion { margin: 0 0 1rem; padding-left: 1.1rem; color: var(--pv-texto-secundario); font-size: 0.88rem; }
 .ayuda-importacion li + li { margin-top: 0.25rem; }
+.alcance-aumento { border: 1px solid var(--pv-borde, #dde3ee); border-radius: 8px; padding: 0.6rem 0.9rem; margin: 0 0 1rem; display: grid; gap: 0.4rem; }
+.alcance-aumento legend { font-weight: 600; font-size: 0.9rem; padding: 0 0.3rem; }
+.alcance-aumento select { margin-left: 1.6rem; max-width: 22rem; }
+.campo-porcentaje { display: inline-flex; align-items: center; gap: 0.4rem; }
+.campo-porcentaje input { width: 8rem; }
+.advertencia { color: #92400e; background: #fef3c7; border-radius: 6px; padding: 0.4rem 0.7rem; font-size: 0.88rem; }
+.col-marca { width: 2rem; text-align: center; }
+.ayuda-lista p { margin: 0.3rem 0; font-size: 0.9rem; }
+.lista-fija { font-weight: 400; }
+.carrito input.precio { width: 7rem; text-align: right; }
+.carrito input.precio.bajo-costo { border-color: #dc2626; background: #fff6f5; }
+.rebaja { color: #15803d; }
+.rebaja-general { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.6rem; margin-top: 0.75rem; }
+.rebaja-general label { margin: 0; }
 .selector-archivo {
     position: relative; display: flex !important; align-items: center; gap: 0.75rem;
     padding: 1.1rem 1rem; border: 2px dashed #b8c6e6; border-radius: var(--pv-radio); background: #f5f8fe;

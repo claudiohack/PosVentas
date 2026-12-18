@@ -16,7 +16,8 @@ public sealed record ClienteDto(
     decimal SaldoActual,
     decimal CreditoDisponible,
     bool EsConsumidorFinal,
-    bool EstaActivo);
+    bool EstaActivo,
+    Guid? ListaPreciosId = null);
 
 public sealed record MovimientoCuentaCorrienteDto(
     Guid Id,
@@ -47,5 +48,5 @@ internal static class ClienteMapper
     public static ClienteDto ToDto(Cliente c) => new(
         c.Id, c.RazonSocial, c.Documento, c.CondicionIva, c.Telefono, c.Email, c.Direccion,
         c.PermiteCuentaCorriente, c.LimiteCredito, c.SaldoActual, c.CreditoDisponible,
-        c.EsConsumidorFinalGenerico, c.EstaActivo);
+        c.EsConsumidorFinalGenerico, c.EstaActivo, c.ListaPreciosId);
 }

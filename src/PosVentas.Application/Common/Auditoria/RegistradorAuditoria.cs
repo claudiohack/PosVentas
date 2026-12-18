@@ -38,6 +38,7 @@ public static class AccionesAuditoria
     public const string UsuarioDesactivado = "usuario.desactivado";
 
     public const string VentaAnulada = "venta.anulada";
+    public const string VentaConRebaja = "venta.rebaja";
 
     public const string CajaAbierta = "caja.abierta";
     public const string CajaCerrada = "caja.cerrada";
@@ -48,6 +49,13 @@ public static class AccionesAuditoria
     public const string ProductoActivado = "producto.activado";
     public const string ProductoDesactivado = "producto.desactivado";
     public const string ProductosImportados = "productos.importados";
+    public const string ProductosCostosModificados = "productos.costos-modificados";
+
+    public const string ListaPreciosCreada = "lista-precios.creada";
+    public const string ListaPreciosModificada = "lista-precios.modificada";
+    public const string ListaPreciosActivada = "lista-precios.activada";
+    public const string ListaPreciosDesactivada = "lista-precios.desactivada";
+    public const string ClienteListaPreciosCambiada = "cliente.lista-precios-cambiada";
 
     public const string FacturacionDatosModificados = "facturacion.datos-modificados";
     public const string FacturacionCertificadoCargado = "facturacion.certificado-cargado";

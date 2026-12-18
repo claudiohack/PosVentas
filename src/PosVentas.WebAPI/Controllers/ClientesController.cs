@@ -41,6 +41,15 @@ public sealed class ClientesController(ISender mediator) : ControllerBase
     public async Task<ActionResult<ClienteDto>> ActualizarCredito(Guid id, CreditoRequest request, CancellationToken ct)
         => Ok(await mediator.Send(new ActualizarCreditoClienteCommand(id, request.PermiteCuentaCorriente, request.LimiteCredito), ct));
 
+    /// <summary>Lista de precios que se le aplica por defecto en el mostrador (null = precios propios).</summary>
+    [HttpPut("{id:guid}/lista-precios")]
+    [AutorizarPermiso(Permisos.ClientesGestionar)]
+    [ProducesResponseType<ClienteDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status422UnprocessableEntity)]
+    public async Task<ActionResult<ClienteDto>> AsignarListaPrecios(Guid id, ListaPreciosClienteRequest request, CancellationToken ct)
+        => Ok(await mediator.Send(new AsignarListaPreciosClienteCommand(id, request.ListaPreciosId), ct));
+
     /// <summary>Saldo actual e historial de movimientos (cargos y abonos), más recientes primero.</summary>
     [HttpGet("{id:guid}/cuenta-corriente")]
     [AutorizarPermiso(Permisos.ClientesConsultar)]
@@ -81,5 +90,6 @@ public sealed class ClientesController(ISender mediator) : ControllerBase
     }
 
     public sealed record CreditoRequest(bool PermiteCuentaCorriente, decimal LimiteCredito);
+    public sealed record ListaPreciosClienteRequest(Guid? ListaPreciosId);
     public sealed record CobranzaRequest(decimal Monto, MedioPago Medio, Guid CajaSesionId, string? Observaciones);
 }

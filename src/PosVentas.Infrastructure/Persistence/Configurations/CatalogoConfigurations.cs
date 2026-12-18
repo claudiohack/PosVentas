@@ -63,6 +63,11 @@ internal sealed class ProductoConfiguration : IEntityTypeConfiguration<Producto>
             .HasForeignKey(p => p.CategoriaId)
             .OnDelete(DeleteBehavior.Restrict);
 
+        builder.HasOne(p => p.Proveedor)
+            .WithMany()
+            .HasForeignKey(p => p.ProveedorId)
+            .OnDelete(DeleteBehavior.Restrict);
+
         // SKU único por comercio (dos comercios pueden usar el mismo código)
         builder.HasIndex(p => new { p.TenantId, p.Sku }).IsUnique();
 
@@ -94,5 +99,26 @@ internal sealed class ClienteConfiguration : IEntityTypeConfiguration<Cliente>
         builder.HasIndex(c => new { c.TenantId, c.Documento })
             .IsUnique()
             .HasFilter("[Documento] IS NOT NULL");
+
+        builder.HasOne<ListaPrecios>()
+            .WithMany()
+            .HasForeignKey(c => c.ListaPreciosId)
+            .OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+internal sealed class ListaPreciosConfiguration : IEntityTypeConfiguration<ListaPrecios>
+{
+    public void Configure(EntityTypeBuilder<ListaPrecios> builder)
+    {
+        builder.ToTable("ListasPrecios");
+        builder.HasKey(l => l.Id);
+        builder.Property(l => l.Id).ValueGeneratedNever();
+
+        builder.Property(l => l.Nombre).IsRequired().HasMaxLength(ListaPrecios.LongitudMaximaNombre);
+        builder.Property(l => l.PorcentajeGanancia).HasPrecision(7, 2);
+
+        // Nombre único dentro de cada comercio
+        builder.HasIndex(l => new { l.TenantId, l.Nombre }).IsUnique();
     }
 }

@@ -2,6 +2,12 @@ using System.ComponentModel.DataAnnotations;
 
 namespace PosVentas.Client.Models;
 
+public sealed record ArticuloAumentoCostoDto(
+    Guid Id, string Sku, string Nombre, decimal CostoAnterior, decimal CostoNuevo, decimal PrecioAnterior, decimal PrecioNuevo, decimal PorcentajeGanancia);
+
+public sealed record ResultadoAumentoCostosDto(
+    bool Aplicado, decimal Porcentaje, int Afectados, int SinCosto, string Alcance, List<ArticuloAumentoCostoDto> Articulos);
+
 public sealed record CategoriaDto(Guid Id, string Nombre, string? Descripcion, int OrdenDisplay, bool EstaActivo);
 
 /// <summary>Resultado (o vista previa, si Aplicado = false y no hay errores) de una importación de productos desde Excel.</summary>
@@ -40,6 +46,9 @@ public sealed class ProductoFormulario
     public string? CodigoBarras { get; set; }
 
     public Guid CategoriaId { get; set; }
+
+    /// <summary>Proveedor habitual; null = el proveedor general.</summary>
+    public Guid? ProveedorId { get; set; }
 
     [Range(0, 1_000_000_000, ErrorMessage = "El costo no puede ser negativo.")]
     public decimal PrecioCompra { get; set; }
@@ -83,8 +92,9 @@ public sealed class ProductoFormulario
         Nombre = p.Nombre,
         CodigoBarras = p.CodigoBarras,
         CategoriaId = p.CategoriaId,
-        PrecioCompra = p.PrecioCompra,
-        PorcentajeGanancia = p.PorcentajeGanancia,
+        ProveedorId = p.ProveedorId,
+        PrecioCompra = p.PrecioCompra ?? 0m,
+        PorcentajeGanancia = p.PorcentajeGanancia ?? 0m,
         PrecioVenta = p.PrecioVenta,
         PorcentajeIva = p.PorcentajeIva,
         VenderSinStock = p.VenderSinStock,

@@ -42,10 +42,21 @@
             }
             @if (Sesion.Tiene(Permisos.ProductosGestionar))
             {
+                <button class="btn-secundario" @onclick="AbrirAumentoAsync" title="Cambiar el costo de muchos artículos en un porcentaje">
+                    Aumentar costos@(marcados.Count > 0 ? $" ({marcados.Count})" : "")
+                </button>
                 <button class="btn-primario ancho-auto" @onclick="() => AbrirModal(null)">Nuevo producto</button>
             }
         </div>
     </div>
+
+    @if (marcados.Count > 0)
+    {
+        <p class="ayuda" role="status">
+            @marcados.Count @(marcados.Count == 1 ? "artículo marcado" : "artículos marcados") para el aumento de costos.
+            <button class="btn-link" @onclick="() => marcados.Clear()">Desmarcar todos</button>
+        </p>
+    }
 
     @if (mensaje is not null)
     {
@@ -69,10 +80,19 @@
         <table>
             <thead>
                 <tr>
+                    @if (Sesion.Tiene(Permisos.ProductosGestionar))
+                    {
+                        <th class="col-marca">
+                            <input type="checkbox" checked="@TodosMarcados" @onchange="MarcarTodos" aria-label="Marcar todos los de la lista" title="Marcar todos los de la lista" />
+                        </th>
+                    }
                     <th>SKU</th>
                     <th>Nombre</th>
                     <th>Categoría</th>
-                    <th class="num">Costo</th>
+                    @if (VerCostos)
+                    {
+                        <th class="num">Costo</th>
+                    }
                     <th class="num">Precio neto</th>
                     <th class="num">IVA %</th>
                     <th class="num">Stock</th>
@@ -87,6 +107,12 @@
                 @foreach (var p in productos)
                 {
                     <tr class="@(p.StockBajo ? "fila-stock-bajo" : null) @(p.EstaActivo ? null : "inactivo")">
+                        @if (Sesion.Tiene(Permisos.ProductosGestionar))
+                        {
+                            <td class="col-marca">
+                                <input type="checkbox" checked="@marcados.Contains(p.Id)" @onchange="() => Marcar(p.Id)" aria-label="Marcar @p.Nombre" />
+                            </td>
+                        }
                         <td>@p.Sku @if (p.CodigoBarras is not null) { <br /><small>@p.CodigoBarras</small> }</td>
                         <td>
                             <IconoProducto Icono="@p.Icono" Nombre="@p.Nombre" CategoriaId="p.CategoriaId" Clase="chico" />
@@ -105,7 +131,10 @@
                             }
                         </td>
                         <td>@p.Categoria</td>
-                        <td class="num">@p.PrecioCompra.ToString("N2")</td>
+                        @if (VerCostos)
+                        {
+                            <td class="num">@p.PrecioCompra?.ToString("N2")</td>
+                        }
                         <td class="num">@p.Moneda @p.PrecioVenta.ToString("N2")</td>
                         <td class="num">@p.PorcentajeIva.ToString("0.##")</td>
                         <td class="num @(p.StockBajo ? "faltante" : null)">@p.StockActual.ToString("0.###")</td>
@@ -142,7 +171,13 @@
 
 @if (mostrarModal)
 {
-    <ProductoModal Producto="editado" Categorias="categorias" OnGuardado="AlGuardarAsync" OnCancelar="() => mostrarModal = false" />
+    <ProductoModal Producto="editado" Categorias="categorias" Proveedores="proveedores" OnGuardado="AlGuardarAsync" OnCancelar="() => mostrarModal = false" />
+}
+
+@if (mostrarAumento)
+{
+    <AumentoCostosModal Categorias="categorias" Proveedores="proveedores" Marcados="marcados.ToList()"
+                        OnAplicado="AlAumentarAsync" OnCancelar="() => mostrarAumento = false" />
 }
 
 @if (mostrarImportacion)
@@ -151,6 +186,46 @@
 }
 
 @code {
+    private bool mostrarAumento;
+    private readonly HashSet<Guid> marcados = [];
+
+    private bool TodosMarcados => productos is { Count: > 0 } lista && lista.All(p => marcados.Contains(p.Id));
+
+    private void Marcar(Guid id)
+    {
+        if (!marcados.Remove(id))
+            marcados.Add(id);
+    }
+
+    private void MarcarTodos()
+    {
+        if (productos is null) return;
+        if (TodosMarcados)
+            marcados.ExceptWith(productos.Select(p => p.Id));
+        else
+            marcados.UnionWith(productos.Select(p => p.Id));
+    }
+
+    private async Task AbrirAumentoAsync()
+    {
+        mensaje = null;
+        await EjecutarAsync(async () =>
+        {
+            categorias = await Api.ObtenerCategoriasAsync();
+            proveedores = await Api.ObtenerProveedoresParaProductosAsync();
+            mostrarAumento = true;
+        });
+    }
+
+    private async Task AlAumentarAsync(ResultadoAumentoCostosDto r)
+    {
+        mostrarAumento = false;
+        marcados.Clear();
+        var signo = r.Porcentaje > 0 ? "+" : "";
+        mensaje = $"Costos actualizados ({signo}{r.Porcentaje:0.##} %) en {r.Afectados} {(r.Afectados == 1 ? "artículo" : "artículos")}: {r.Alcance}. Los precios de venta acompañaron.";
+        await CargarAsync();
+    }
+
     private bool mostrarImportacion;
     private bool exportando;
 
@@ -184,6 +259,7 @@
 
     private List<ProductoDto>? productos;
     private List<CategoriaDto> categorias = [];
+    private List<ProveedorOpcionDto> proveedores = [];
     private ProductoDto? editado;
     private bool mostrarModal;
     private bool incluirInactivos;
@@ -195,6 +271,7 @@
         try
         {
             categorias = await Api.ObtenerCategoriasAsync();
+            proveedores = await Api.ObtenerProveedoresParaProductosAsync();
         }
         catch (ApiException ex)
         {
@@ -228,6 +305,8 @@
     }
     private string? buscar;
     private bool soloStockBajo;
+    /// <summary>Mismo criterio que la API (VisibilidadCostos): sin permiso, el costo no viene.</summary>
+    private bool VerCostos => Sesion.TieneAlguno(Permisos.ProductosVerCostos, Permisos.ProductosGestionar, Permisos.ComprasRegistrar);
     /// <summary>?stock=bajo abre la lista filtrada (enlace del Dashboard).</summary>
     [SupplyParameterFromQuery(Name = "stock")] public string? FiltroStock { get; set; }
     private int cantidadStockBajo;

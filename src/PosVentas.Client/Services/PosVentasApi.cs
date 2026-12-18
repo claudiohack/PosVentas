@@ -164,7 +164,7 @@ public sealed class PosVentasApi(HttpClient http, SesionService sesion)
         {
             f.Sku, f.Nombre, f.CodigoBarras, f.PrecioCompra, moneda = "ARS", f.PorcentajeGanancia,
             precioVenta = f.FijarPrecio ? f.PrecioVenta : (decimal?)null, f.PorcentajeIva, f.CategoriaId,
-            f.VenderSinStock, f.StockMinimo, f.StockInicial, f.Icono, f.EsFavorito
+            f.VenderSinStock, f.StockMinimo, f.StockInicial, f.Icono, f.EsFavorito, f.ProveedorId
         }, ct);
 
     public Task<ProductoDto> ActualizarProductoAsync(Guid id, ProductoFormulario f, CancellationToken ct = default) =>
@@ -172,8 +172,12 @@ public sealed class PosVentasApi(HttpClient http, SesionService sesion)
         {
             f.Sku, f.Nombre, f.CodigoBarras, f.CategoriaId, f.PrecioCompra, f.PorcentajeGanancia,
             precioVenta = f.FijarPrecio ? f.PrecioVenta : (decimal?)null, f.PorcentajeIva, f.VenderSinStock, f.StockMinimo,
-            f.Icono, f.EsFavorito
+            f.Icono, f.EsFavorito, f.ProveedorId
         }, ct);
+
+    /// <summary>Proveedores activos para elegir en el artículo (el general primero).</summary>
+    public Task<List<ProveedorOpcionDto>> ObtenerProveedoresParaProductosAsync(CancellationToken ct = default) =>
+        EnviarAsync<List<ProveedorOpcionDto>>(HttpMethod.Get, "api/productos/proveedores", null, ct);
 
     /// <summary>Favoritos activos para la grilla de acceso rápido del mostrador.</summary>
     public Task<List<ProductoDto>> ObtenerProductosFavoritosAsync(CancellationToken ct = default) =>
@@ -217,6 +221,15 @@ public sealed class PosVentasApi(HttpClient http, SesionService sesion)
         request.Content = new MultipartFormDataContent { { archivo, "archivo", nombreArchivo } };
         using var respuesta = await http.SendAsync(request, ct);
         return await LeerAsync<ResultadoImportacionDto>(respuesta, ct);
+    }
+
+    /// <summary>Cambio masivo de costo. Sin filtros = todos. <paramref name="simular"/> true = vista previa.</summary>
+    public Task<ResultadoAumentoCostosDto> AumentarCostosAsync(decimal porcentaje, Guid? categoriaId, Guid? proveedorId,
+        IReadOnlyList<Guid>? productoIds, bool incluirInactivos, bool simular, CancellationToken ct = default)
+    {
+        var todos = categoriaId is null && proveedorId is null && productoIds is not { Count: > 0 };
+        return EnviarAsync<ResultadoAumentoCostosDto>(HttpMethod.Post, "api/productos/aumento-costos",
+            new { porcentaje, todos, categoriaId, proveedorId, productoIds, incluirInactivos, simular }, ct);
     }
 
     public Task<List<ProductoDto>> ObtenerProductosStockBajoAsync(CancellationToken ct = default) =>
@@ -279,6 +292,30 @@ public sealed class PosVentasApi(HttpClient http, SesionService sesion)
 
     public Task<VentaDto> RegistrarVentaAsync(RegistrarVentaRequest request, CancellationToken ct = default) =>
         EnviarAsync<VentaDto>(HttpMethod.Post, "api/ventas", request, ct);
+
+    // ---------- Listas de precios ----------
+
+    public Task<List<ListaPreciosDto>> ObtenerListasPreciosAsync(bool incluirInactivas = false, CancellationToken ct = default) =>
+        EnviarAsync<List<ListaPreciosDto>>(HttpMethod.Get, $"api/listas-precios{(incluirInactivas ? "?incluirInactivas=true" : "")}", null, ct);
+
+    public Task<ListaPreciosDto> CrearListaPreciosAsync(string nombre, decimal porcentajeGanancia, CancellationToken ct = default) =>
+        EnviarAsync<ListaPreciosDto>(HttpMethod.Post, "api/listas-precios", new { nombre, porcentajeGanancia }, ct);
+
+    public Task<ListaPreciosDto> ActualizarListaPreciosAsync(Guid id, string nombre, decimal porcentajeGanancia, CancellationToken ct = default) =>
+        EnviarAsync<ListaPreciosDto>(HttpMethod.Put, $"api/listas-precios/{id}", new { nombre, porcentajeGanancia }, ct);
+
+    public Task<ListaPreciosDto> CambiarEstadoListaPreciosAsync(Guid id, bool activa, CancellationToken ct = default) =>
+        EnviarAsync<ListaPreciosDto>(HttpMethod.Patch, $"api/listas-precios/{id}/estado", new { activa }, ct);
+
+    public Task<VistaPreviaListaDto> VistaPreviaListaAsync(decimal porcentaje, CancellationToken ct = default) =>
+        EnviarAsync<VistaPreviaListaDto>(HttpMethod.Get,
+            $"api/listas-precios/vista-previa?porcentaje={porcentaje.ToString(System.Globalization.CultureInfo.InvariantCulture)}", null, ct);
+
+    public Task<List<PrecioEnListaDto>> ObtenerPreciosEnListaAsync(Guid listaId, IReadOnlyList<Guid> productoIds, CancellationToken ct = default) =>
+        EnviarAsync<List<PrecioEnListaDto>>(HttpMethod.Post, $"api/listas-precios/{listaId}/precios", new { productoIds }, ct);
+
+    public Task<ClienteDto> AsignarListaPreciosClienteAsync(Guid clienteId, Guid? listaPreciosId, CancellationToken ct = default) =>
+        EnviarAsync<ClienteDto>(HttpMethod.Put, $"api/clientes/{clienteId}/lista-precios", new { listaPreciosId }, ct);
 
     // ---------- Clientes y cuentas corrientes ----------
 

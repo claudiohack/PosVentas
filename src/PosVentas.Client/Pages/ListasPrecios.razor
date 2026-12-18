@@ -1,0 +1,270 @@
+@page "/listas-precios"
+@inject PosVentasApi Api
+@inject SesionService Sesion
+@inject NavigationManager Navegacion
+
+<PageTitle>Listas de precios · PosVentas</PageTitle>
+
+<div class="encabezado">
+    <h1>Listas de precios</h1>
+    @if (Sesion.Tiene(Permisos.ProductosGestionar))
+    {
+        <button class="btn-primario ancho-auto" @onclick="() => Abrir(null)">Nueva lista</button>
+    }
+</div>
+
+@if (!Sesion.Tiene(Permisos.ProductosGestionar))
+{
+    <section class="tarjeta"><p>Tu rol no tiene permiso para gestionar listas de precios.</p></section>
+}
+else
+{
+    <section class="tarjeta ayuda-lista">
+        <p><strong>Cómo se calcula:</strong> precio en la lista = <strong>costo + el % de la lista</strong>. El % de la lista <strong>reemplaza</strong> el margen propio del artículo, no se suma.</p>
+        <p>Ejemplo: un artículo con costo $100 y margen 30 % se vende a $130. Si querés una lista un 5 % más cara para ese artículo, la lista tiene que ser de <strong>35 %</strong> (no de 5 %): $135.</p>
+        <p>Los artículos sin costo cargado se venden a su precio propio. A cada cliente le podés asignar su lista en <a href="clientes">Clientes</a>; en Vender se aplica sola.</p>
+    </section>
+
+    @if (mensaje is not null)
+    {
+        <p class="ok" role="status">@mensaje</p>
+    }
+    @if (error is not null)
+    {
+        <p class="error" role="alert">@error</p>
+    }
+
+    <section class="tarjeta">
+        <label class="check"><input type="checkbox" @bind="incluirInactivas" @bind:after="CargarAsync" /> Incluir dadas de baja</label>
+
+        @if (listas is null)
+        {
+            <p>Cargando…</p>
+        }
+        else if (listas.Count == 0)
+        {
+            <p>Todavía no hay listas. Sin listas, cada artículo se vende a su propio precio.</p>
+        }
+        else
+        {
+            <table>
+                <thead>
+                    <tr><th>Lista</th><th class="num">Costo +</th><th class="num">Clientes</th><th></th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var l in listas)
+                    {
+                        <tr class="@(l.EstaActivo ? null : "inactivo")">
+                            <td>@l.Nombre @if (!l.EstaActivo) { <span class="badge">Dada de baja</span> }</td>
+                            <td class="num">@l.PorcentajeGanancia?.ToString("0.##") %</td>
+                            <td class="num">@l.Clientes</td>
+                            <td class="acciones-fila">
+                                <button class="btn-secundario" @onclick="() => Abrir(l)">Editar</button>
+                                <button class="btn-secundario" disabled="@procesando" @onclick="() => CambiarEstadoAsync(l)">@(l.EstaActivo ? "Dar de baja" : "Reactivar")</button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </section>
+}
+
+@if (editando)
+{
+    <div class="modal-fondo" @onclick="Cerrar"></div>
+    <div class="modal modal-ancho" role="dialog" aria-modal="true" aria-labelledby="titulo-lista">
+        <h2 id="titulo-lista">@(editada is null ? "Nueva lista de precios" : $"Editar '{editada.Nombre}'")</h2>
+        <form @onsubmit="GuardarAsync">
+            <label>Nombre <input @bind="nombre" maxlength="60" placeholder="Mayorista" /></label>
+            <label>
+                Costo + (%)
+                <span class="campo-porcentaje">
+                    <input type="number" min="0" max="10000" step="0.01" @bind="porcentaje" @bind:event="oninput" @bind:after="ProgramarVistaPrevia" />
+                    <span>%</span>
+                </span>
+            </label>
+            @if (porcentaje is { } p)
+            {
+                <p class="ayuda">Un artículo con costo $100 queda a <strong>$ @((100m * (1 + p / 100m)).ToString("#,##0.00"))</strong> (más IVA).</p>
+            }
+
+            @if (previa is not null && previa.PorcentajeGanancia == porcentaje)
+            {
+                @if (previa.Bajan > 0)
+                {
+                    <p class="advertencia" role="status">
+                        Con @previa.PorcentajeGanancia.ToString("0.##") %, <strong>@previa.Bajan de @previa.ConCosto artículos</strong> quedan más baratos que su precio propio
+                        (tienen un margen mayor). Si la lista es para vender más caro, subí el porcentaje.
+                    </p>
+                    <div class="errores-importacion">
+                        <table>
+                            <thead><tr><th>Artículo</th><th class="num">Margen propio</th><th class="num">Precio propio</th><th class="num">En la lista</th></tr></thead>
+                            <tbody>
+                                @foreach (var a in previa.EjemplosQueBajan)
+                                {
+                                    <tr>
+                                        <td>@a.Nombre</td>
+                                        <td class="num">@a.PorcentajeGananciaPropio.ToString("0.##") %</td>
+                                        <td class="num">@a.PrecioPropio.ToString("N2")</td>
+                                        <td class="num faltante">@a.PrecioLista.ToString("N2")</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+                else if (previa.ConCosto > 0)
+                {
+                    <p class="ok" role="status">Ningún artículo queda por debajo de su precio propio (@previa.Suben suben, @previa.Iguales quedan igual).</p>
+                }
+                @if (previa.SinCosto > 0)
+                {
+                    <p class="ayuda">@previa.SinCosto @(previa.SinCosto == 1 ? "artículo no tiene" : "artículos no tienen") costo cargado: se venden a su precio propio.</p>
+                }
+            }
+
+            @if (errorModal is not null)
+            {
+                <p class="error" role="alert">@errorModal</p>
+            }
+            <div class="acciones">
+                <button type="button" class="btn-secundario" @onclick="Cerrar" disabled="@procesando">Cancelar</button>
+                <button type="submit" class="btn-primario" disabled="@(procesando || string.IsNullOrWhiteSpace(nombre) || porcentaje is null)">Guardar</button>
+            </div>
+        </form>
+    </div>
+}
+
+@code {
+    private List<ListaPreciosDto>? listas;
+    private bool incluirInactivas;
+    private string? mensaje;
+    private string? error;
+    private bool procesando;
+
+    private bool editando;
+    private ListaPreciosDto? editada;
+    private string? nombre;
+    private decimal? porcentaje;
+    private VistaPreviaListaDto? previa;
+    private string? errorModal;
+    private CancellationTokenSource? demora;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Sesion.EstaAutenticado)
+        {
+            Navegacion.NavigateTo("/");
+            return;
+        }
+        if (Sesion.Tiene(Permisos.ProductosGestionar))
+            await CargarAsync();
+    }
+
+    private async Task CargarAsync() =>
+        await EjecutarAsync(async () => listas = await Api.ObtenerListasPreciosAsync(incluirInactivas));
+
+    private void Abrir(ListaPreciosDto? lista)
+    {
+        mensaje = null;
+        editada = lista;
+        nombre = lista?.Nombre;
+        porcentaje = lista?.PorcentajeGanancia;
+        previa = null;
+        errorModal = null;
+        editando = true;
+        ProgramarVistaPrevia();
+    }
+
+    private void Cerrar()
+    {
+        if (procesando) return;
+        demora?.Cancel();
+        editando = false;
+    }
+
+    /// <summary>La vista previa se pide un momento después de dejar de escribir.</summary>
+    private async void ProgramarVistaPrevia()
+    {
+        demora?.Cancel();
+        if (porcentaje is not { } p || p < 0) return;
+        var cts = demora = new CancellationTokenSource();
+        try
+        {
+            await Task.Delay(400, cts.Token);
+            var resultado = await Api.VistaPreviaListaAsync(p, cts.Token);
+            if (!cts.IsCancellationRequested)
+            {
+                previa = resultado;
+                StateHasChanged();
+            }
+        }
+        catch (OperationCanceledException) { }
+        catch (ApiException) { } // porcentaje fuera de rango mientras escribe: sin vista previa
+        catch (HttpRequestException) { }
+    }
+
+    private async Task GuardarAsync()
+    {
+        if (string.IsNullOrWhiteSpace(nombre) || porcentaje is not { } p) return;
+        errorModal = null;
+        procesando = true;
+        try
+        {
+            var guardada = editada is null
+                ? await Api.CrearListaPreciosAsync(nombre, p)
+                : await Api.ActualizarListaPreciosAsync(editada.Id, nombre, p);
+            procesando = false;
+            editando = false;
+            mensaje = $"Lista '{guardada.Nombre}' guardada.";
+            await CargarAsync();
+        }
+        catch (ApiException ex)
+        {
+            errorModal = ex.Message;
+        }
+        catch (HttpRequestException)
+        {
+            errorModal = "No se pudo conectar con el servidor.";
+        }
+        finally
+        {
+            procesando = false;
+        }
+    }
+
+    private async Task CambiarEstadoAsync(ListaPreciosDto lista)
+    {
+        mensaje = null;
+        await EjecutarAsync(async () =>
+        {
+            var r = await Api.CambiarEstadoListaPreciosAsync(lista.Id, !lista.EstaActivo);
+            mensaje = r.EstaActivo ? $"Lista '{r.Nombre}' reactivada." : $"Lista '{r.Nombre}' dada de baja.";
+        });
+        await CargarAsync();
+    }
+
+    private async Task EjecutarAsync(Func<Task> accion)
+    {
+        error = null;
+        procesando = true;
+        try
+        {
+            await accion();
+        }
+        catch (ApiException ex)
+        {
+            error = ex.Message;
+            if (!Sesion.EstaAutenticado) Navegacion.NavigateTo("/");
+        }
+        catch (HttpRequestException)
+        {
+            error = "No se pudo conectar con el servidor.";
+        }
+        finally
+        {
+            procesando = false;
+        }
+    }
+}

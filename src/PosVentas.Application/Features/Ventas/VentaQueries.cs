@@ -69,12 +69,13 @@ internal static class VentaMapper
         v.TotalPagado,
         v.Vuelto,
         v.Detalles.Select(d => new VentaDetalleDto(
-            d.ProductoId, d.NombreProducto, d.Cantidad, d.PrecioUnitario, d.PorcentajeIva, d.Subtotal, d.MontoIva, d.TotalConIva)).ToList(),
+            d.ProductoId, d.NombreProducto, d.Cantidad, d.PrecioUnitario, d.PorcentajeIva, d.Subtotal, d.MontoIva, d.TotalConIva, d.PrecioSinRebaja)).ToList(),
         v.Pagos.OrderBy(p => p.Medio).Select(p => new VentaPagoDto(p.Medio, p.Monto)).ToList(),
         v.EstadoFacturacion,
         v.PuntoVenta,
         v.NumeroComprobante,
         v.Cae,
         v.VencimientoCae,
-        v.Estado);
+        v.Estado,
+        v.NombreListaPrecios);
 }

@@ -11,6 +11,12 @@ namespace PosVentas.Application.Features.Clientes;
 internal static class ReglasCliente
 {
     public const decimal LimiteCreditoMaximo = 1_000_000_000m;
+
+    /// <summary>Lista activa del comercio (una de otro comercio no es visible: 404).</summary>
+    public static async Task<Guid> ListaActivaAsync(IApplicationDbContext db, Guid listaId, CancellationToken ct) =>
+        await db.ListasPrecios.AnyAsync(l => l.Id == listaId && l.EstaActivo, ct)
+            ? listaId
+            : throw new NotFoundException(nameof(ListaPrecios), listaId);
 }
 
 // ---------- Listado ----------
@@ -62,7 +68,8 @@ public sealed record CrearClienteCommand(
     string? Email,
     string? Direccion,
     bool PermiteCuentaCorriente,
-    decimal LimiteCredito) : IRequest<ClienteDto>;
+    decimal LimiteCredito,
+    Guid? ListaPreciosId = null) : IRequest<ClienteDto>;
 
 public sealed class CrearClienteCommandValidator : AbstractValidator<CrearClienteCommand>
 {
@@ -92,6 +99,8 @@ public sealed class CrearClienteCommandHandler(IApplicationDbContext db) : IRequ
 
         var cliente = Cliente.Crear(request.RazonSocial, documento, request.CondicionIva, request.Telefono,
             request.Email, request.Direccion, request.PermiteCuentaCorriente, request.LimiteCredito);
+        if (request.ListaPreciosId is { } listaId)
+            cliente.AsignarListaPrecios(await ReglasCliente.ListaActivaAsync(db, listaId, cancellationToken));
 
         db.Clientes.Add(cliente);
         await db.SaveChangesAsync(cancellationToken);
@@ -121,6 +130,35 @@ public sealed class ActualizarCreditoClienteCommandHandler(IApplicationDbContext
             ?? throw new NotFoundException(nameof(Cliente), request.ClienteId);
 
         cliente.ConfigurarCredito(request.PermiteCuentaCorriente, request.LimiteCredito);
+        await db.SaveChangesAsync(cancellationToken);
+        return ClienteMapper.ToDto(cliente);
+    }
+}
+
+// ---------- Lista de precios por defecto ----------
+
+/// <param name="ListaPreciosId">Null = precios propios de cada artículo.</param>
+public sealed record AsignarListaPreciosClienteCommand(Guid ClienteId, Guid? ListaPreciosId) : IRequest<ClienteDto>;
+
+public sealed class AsignarListaPreciosClienteCommandHandler(IApplicationDbContext db, Common.Auditoria.RegistradorAuditoria auditoria)
+    : IRequestHandler<AsignarListaPreciosClienteCommand, ClienteDto>
+{
+    public async Task<ClienteDto> Handle(AsignarListaPreciosClienteCommand request, CancellationToken cancellationToken)
+    {
+        var cliente = await db.Clientes.SingleOrDefaultAsync(c => c.Id == request.ClienteId, cancellationToken)
+            ?? throw new NotFoundException(nameof(Cliente), request.ClienteId);
+        if (cliente.ListaPreciosId == request.ListaPreciosId)
+            return ClienteMapper.ToDto(cliente);
+
+        var listaId = request.ListaPreciosId is { } id ? await ReglasCliente.ListaActivaAsync(db, id, cancellationToken) : (Guid?)null;
+        var nombres = await db.ListasPrecios.Where(l => l.Id == cliente.ListaPreciosId || l.Id == listaId)
+            .ToDictionaryAsync(l => l.Id, l => l.Nombre, cancellationToken);
+        string Nombre(Guid? lista) => lista is { } x && nombres.TryGetValue(x, out var n) ? $"'{n}'" : "precios propios";
+
+        var antes = Nombre(cliente.ListaPreciosId);
+        cliente.AsignarListaPrecios(listaId);
+        auditoria.Registrar(Common.Auditoria.AccionesAuditoria.ClienteListaPreciosCambiada, nameof(Cliente), cliente.Id,
+            $"'{cliente.RazonSocial}': {antes} → {Nombre(listaId)}.");
         await db.SaveChangesAsync(cancellationToken);
         return ClienteMapper.ToDto(cliente);
     }

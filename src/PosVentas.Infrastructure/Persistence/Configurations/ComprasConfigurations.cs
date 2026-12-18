@@ -13,13 +13,15 @@ internal sealed class ProveedorConfiguration : IEntityTypeConfiguration<Proveedo
         builder.Property(p => p.Id).ValueGeneratedNever();
 
         builder.Property(p => p.RazonSocial).IsRequired().HasMaxLength(Proveedor.LongitudMaximaRazonSocial);
-        builder.Property(p => p.Cuit).IsRequired().HasMaxLength(Proveedor.LongitudCuit).IsFixedLength();
+        builder.Property(p => p.Cuit).HasMaxLength(Proveedor.LongitudCuit).IsFixedLength(); // null solo en el proveedor general
         builder.Property(p => p.Telefono).HasMaxLength(Proveedor.LongitudMaximaTelefono);
         builder.Property(p => p.Email).HasMaxLength(Proveedor.LongitudMaximaEmail);
         builder.Property(p => p.Direccion).HasMaxLength(Proveedor.LongitudMaximaDireccion);
 
         // Un proveedor por CUIT dentro de cada comercio (dos comercios pueden tener el mismo proveedor)
-        builder.HasIndex(p => new { p.TenantId, p.Cuit }).IsUnique();
+        builder.HasIndex(p => new { p.TenantId, p.Cuit }).IsUnique().HasFilter("[Cuit] IS NOT NULL");
+        // Un solo proveedor general por comercio
+        builder.HasIndex(p => p.TenantId, "UX_Proveedores_Generico").IsUnique().HasFilter("[EsGenerico] = 1");
         builder.HasIndex(p => new { p.TenantId, p.RazonSocial });
     }
 }

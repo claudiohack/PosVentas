@@ -18,6 +18,10 @@ public static class Permisos
     public const string VentasRegistrar = "ventas.registrar";
     public const string VentasConsultar = "ventas.consultar";
     public const string VentasAnular = "ventas.anular";
+    /// <summary>Vender con una lista de precios distinta de la del cliente (la del cliente se aplica sola).</summary>
+    public const string VentasElegirLista = "ventas.elegir-lista";
+    /// <summary>Bajar el precio de un renglón en el mostrador (nunca por debajo del costo).</summary>
+    public const string VentasRebajar = "ventas.rebajar";
 
     // Caja
     public const string CajaOperar = "caja.operar";
@@ -30,6 +34,8 @@ public static class Permisos
 
     // Catálogo
     public const string ProductosConsultar = "productos.consultar";
+    /// <summary>Costo y % de ganancia de los artículos, y margen de la venta en el mostrador.</summary>
+    public const string ProductosVerCostos = "productos.ver-costos";
     public const string ProductosGestionar = "productos.gestionar";
     public const string ProductosStockMinimo = "productos.stock-minimo";
     public const string ProductosExportar = "productos.exportar";
@@ -53,10 +59,10 @@ public static class Permisos
 
     public static IReadOnlyList<string> Todos { get; } =
     [
-        VentasRegistrar, VentasConsultar, VentasAnular,
+        VentasRegistrar, VentasConsultar, VentasAnular, VentasElegirLista, VentasRebajar,
         CajaOperar, CajaCerrar,
         ClientesConsultar, ClientesGestionar, ClientesCobrar,
-        ProductosConsultar, ProductosGestionar, ProductosStockMinimo, ProductosExportar, ProductosImportar, CategoriasGestionar,
+        ProductosConsultar, ProductosVerCostos, ProductosGestionar, ProductosStockMinimo, ProductosExportar, ProductosImportar, CategoriasGestionar,
         ComprasConsultar, ComprasRegistrar, ProveedoresConsultar, ProveedoresGestionar,
         ReportesVer,
         UsuariosGestionar, RolesGestionar, FacturacionConfigurar, AuditoriaConsultar
@@ -88,9 +94,9 @@ public static class RolesSistema
     public static IReadOnlyList<string> PermisosSupervisor { get; } =
     [
         .. PermisosCajero,
-        Permisos.VentasAnular,
+        Permisos.VentasAnular, Permisos.VentasElegirLista, Permisos.VentasRebajar,
         Permisos.CajaCerrar,
-        Permisos.ProductosStockMinimo, Permisos.ProductosExportar,
+        Permisos.ProductosVerCostos, Permisos.ProductosStockMinimo, Permisos.ProductosExportar,
         Permisos.ComprasConsultar, Permisos.ComprasRegistrar,
         Permisos.ProveedoresConsultar, Permisos.ProveedoresGestionar,
         Permisos.ReportesVer

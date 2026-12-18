@@ -1,0 +1,211 @@
+@inject PosVentasApi Api
+
+@* Cambio masivo de costo en dos pasos: vista previa y confirmación. *@
+
+<div class="modal-fondo" @onclick="CancelarAsync"></div>
+<div class="modal modal-ancho" role="dialog" aria-modal="true" aria-labelledby="titulo-aumento">
+    <h2 id="titulo-aumento">Aumentar costos</h2>
+
+    <ul class="ayuda-importacion">
+        <li>Cambia el <strong>costo</strong> de los artículos elegidos en el porcentaje que indiques. Para una rebaja, poné un número negativo (por ejemplo -5).</li>
+        <li>Cada artículo <strong>mantiene su margen</strong>: el precio de venta sube en la misma proporción. Con costo $100, margen 30 % y un aumento del 10 %: costo $110 y precio $143.</li>
+        <li>Los artículos sin costo cargado no se tocan. Primero vas a ver una vista previa; queda registrado en Auditoría.</li>
+    </ul>
+
+    <fieldset class="alcance-aumento" disabled="@procesando">
+        <legend>¿A qué artículos?</legend>
+        <label class="check"><input type="radio" name="alcance" checked="@(alcance == Alcance.Todos)" @onchange="() => Elegir(Alcance.Todos)" /> Todos</label>
+        <label class="check"><input type="radio" name="alcance" checked="@(alcance == Alcance.Categoria)" @onchange="() => Elegir(Alcance.Categoria)" /> Una categoría</label>
+        @if (alcance == Alcance.Categoria)
+        {
+            <select @bind="categoriaId" @bind:after="Limpiar" aria-label="Categoría">
+                <option value="">Elegí la categoría…</option>
+                @foreach (var c in Categorias.Where(c => c.EstaActivo))
+                {
+                    <option value="@c.Id">@c.Nombre</option>
+                }
+            </select>
+        }
+        <label class="check"><input type="radio" name="alcance" checked="@(alcance == Alcance.Proveedor)" @onchange="() => Elegir(Alcance.Proveedor)" /> Un proveedor</label>
+        @if (alcance == Alcance.Proveedor)
+        {
+            <select @bind="proveedorId" @bind:after="Limpiar" aria-label="Proveedor">
+                <option value="">Elegí el proveedor…</option>
+                @foreach (var p in Proveedores)
+                {
+                    <option value="@p.Id">@p.RazonSocial</option>
+                }
+            </select>
+        }
+        @if (Marcados.Count > 0)
+        {
+            <label class="check"><input type="radio" name="alcance" checked="@(alcance == Alcance.Marcados)" @onchange="() => Elegir(Alcance.Marcados)" /> Los @Marcados.Count que marcaste en la lista</label>
+        }
+        <label class="check"><input type="checkbox" @bind="incluirInactivos" @bind:after="Limpiar" /> Incluir dados de baja</label>
+    </fieldset>
+
+    <label>
+        Porcentaje
+        <span class="campo-porcentaje">
+            <input type="number" step="0.01" min="-90" max="1000" @bind="porcentaje" @bind:event="oninput" @bind:after="Limpiar" disabled="@procesando" />
+            <span>%</span>
+        </span>
+    </label>
+
+    @if (porcentaje is < 0)
+    {
+        <p class="ayuda">Es una <strong>rebaja</strong>: los costos y los precios de venta bajan.</p>
+    }
+    else if (porcentaje is > 50)
+    {
+        <p class="advertencia">Es un aumento grande (más del 50 %). Revisá bien la vista previa.</p>
+    }
+
+    @if (error is not null)
+    {
+        <p class="error" role="alert">@error</p>
+    }
+
+    @if (previa is not null)
+    {
+        <div class="resumen-importacion" role="status">
+            <span class="actualizado"><strong>@previa.Afectados</strong> @(previa.Afectados == 1 ? "artículo cambia" : "artículos cambian")</span>
+            @if (previa.SinCosto > 0)
+            {
+                <span><strong>@previa.SinCosto</strong> sin costo (no se tocan)</span>
+            }
+        </div>
+        @if (previa.Afectados == 0)
+        {
+            <p class="ayuda">No hay artículos con costo cargado en esa selección.</p>
+        }
+        else
+        {
+            <div class="errores-importacion">
+                <table>
+                    <thead>
+                        <tr><th>Artículo</th><th class="num">Costo</th><th class="num">Costo nuevo</th><th class="num">Precio</th><th class="num">Precio nuevo</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var a in previa.Articulos)
+                        {
+                            <tr>
+                                <td>@a.Nombre <small>(@a.Sku)</small></td>
+                                <td class="num">@a.CostoAnterior.ToString("N2")</td>
+                                <td class="num"><strong>@a.CostoNuevo.ToString("N2")</strong></td>
+                                <td class="num">@a.PrecioAnterior.ToString("N2")</td>
+                                <td class="num"><strong>@a.PrecioNuevo.ToString("N2")</strong></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            @if (previa.Afectados > previa.Articulos.Count)
+            {
+                <p class="ayuda">Se muestran los primeros @previa.Articulos.Count de @previa.Afectados.</p>
+            }
+        }
+    }
+
+    <div class="acciones">
+        <button type="button" class="btn-secundario" @onclick="CancelarAsync" disabled="@procesando">Cancelar</button>
+        @if (previa is { Afectados: > 0 })
+        {
+            <button type="button" class="btn-primario" @onclick="AplicarAsync" disabled="@procesando">
+                @(procesando ? "Aplicando…" : $"Aplicar a {previa.Afectados} artículo{(previa.Afectados == 1 ? "" : "s")}")
+            </button>
+        }
+        else
+        {
+            <button type="button" class="btn-primario" @onclick="VistaPreviaAsync" disabled="@(!PuedePrevisualizar || procesando)">
+                @(procesando ? "Calculando…" : "Ver vista previa")
+            </button>
+        }
+    </div>
+</div>
+
+@code {
+    private enum Alcance { Todos, Categoria, Proveedor, Marcados }
+
+    [Parameter, EditorRequired] public List<CategoriaDto> Categorias { get; set; } = [];
+    [Parameter, EditorRequired] public List<ProveedorOpcionDto> Proveedores { get; set; } = [];
+    /// <summary>Artículos marcados en la lista de Productos (puede estar vacía).</summary>
+    [Parameter] public IReadOnlyList<Guid> Marcados { get; set; } = [];
+    [Parameter, EditorRequired] public EventCallback<ResultadoAumentoCostosDto> OnAplicado { get; set; }
+    [Parameter, EditorRequired] public EventCallback OnCancelar { get; set; }
+
+    private Alcance alcance;
+    private Guid? categoriaId;
+    private Guid? proveedorId;
+    private bool incluirInactivos;
+    private decimal? porcentaje;
+    private ResultadoAumentoCostosDto? previa;
+    private string? error;
+    private bool procesando;
+
+    protected override void OnInitialized() => alcance = Marcados.Count > 0 ? Alcance.Marcados : Alcance.Todos;
+
+    private bool PuedePrevisualizar => porcentaje is { } p && p != 0 && alcance switch
+    {
+        Alcance.Categoria => categoriaId.HasValue,
+        Alcance.Proveedor => proveedorId.HasValue,
+        _ => true
+    };
+
+    private void Elegir(Alcance nuevo)
+    {
+        alcance = nuevo;
+        Limpiar();
+    }
+
+    /// <summary>Cualquier cambio invalida la vista previa: hay que volver a verla antes de aplicar.</summary>
+    private void Limpiar()
+    {
+        previa = null;
+        error = null;
+    }
+
+    private Task<ResultadoAumentoCostosDto> EnviarAsync(bool simular) => Api.AumentarCostosAsync(
+        porcentaje!.Value,
+        alcance == Alcance.Categoria ? categoriaId : null,
+        alcance == Alcance.Proveedor ? proveedorId : null,
+        alcance == Alcance.Marcados ? Marcados : null,
+        incluirInactivos,
+        simular);
+
+    private Task VistaPreviaAsync() => EjecutarAsync(async () => previa = await EnviarAsync(simular: true));
+
+    private Task AplicarAsync() => EjecutarAsync(async () =>
+    {
+        var resultado = await EnviarAsync(simular: false);
+        if (resultado.Aplicado)
+            await OnAplicado.InvokeAsync(resultado);
+        else
+            previa = resultado;
+    });
+
+    private async Task EjecutarAsync(Func<Task> accion)
+    {
+        if (!PuedePrevisualizar) return;
+        error = null;
+        procesando = true;
+        try
+        {
+            await accion();
+        }
+        catch (ApiException ex)
+        {
+            error = ex.Message;
+        }
+        catch (HttpRequestException)
+        {
+            error = "No se pudo conectar con el servidor.";
+        }
+        finally
+        {
+            procesando = false;
+        }
+    }
+
+    private Task CancelarAsync() => procesando ? Task.CompletedTask : OnCancelar.InvokeAsync();
+}

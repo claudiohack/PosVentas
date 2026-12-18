@@ -10,14 +10,15 @@ namespace PosVentas.Application.Features.Proveedores;
 public sealed record ProveedorDto(
     Guid Id,
     string RazonSocial,
-    string Cuit,
+    string? Cuit,
     string? Telefono,
     string? Email,
     string? Direccion,
-    bool EstaActivo)
+    bool EstaActivo,
+    bool EsGenerico = false)
 {
     internal static ProveedorDto Desde(Proveedor p) =>
-        new(p.Id, p.RazonSocial, p.Cuit, p.Telefono, p.Email, p.Direccion, p.EstaActivo);
+        new(p.Id, p.RazonSocial, p.Cuit, p.Telefono, p.Email, p.Direccion, p.EstaActivo, p.EsGenerico);
 }
 
 // ---------- Consultas ----------
@@ -42,11 +43,12 @@ public sealed class ObtenerProveedoresQueryHandler(IApplicationDbContext db)
         {
             var termino = request.Buscar.Trim();
             var digitos = new string(termino.Where(char.IsAsciiDigit).ToArray());
-            query = query.Where(p => p.RazonSocial.Contains(termino) || (digitos.Length > 0 && p.Cuit.Contains(digitos)));
+            query = query.Where(p => p.RazonSocial.Contains(termino) || (digitos.Length > 0 && p.Cuit != null && p.Cuit.Contains(digitos)));
         }
 
-        return await query.OrderBy(p => p.RazonSocial).Take(500)
-            .Select(p => new ProveedorDto(p.Id, p.RazonSocial, p.Cuit, p.Telefono, p.Email, p.Direccion, p.EstaActivo))
+        // El proveedor general primero: es el de los artículos sin proveedor elegido
+        return await query.OrderByDescending(p => p.EsGenerico).ThenBy(p => p.RazonSocial).Take(500)
+            .Select(p => new ProveedorDto(p.Id, p.RazonSocial, p.Cuit, p.Telefono, p.Email, p.Direccion, p.EstaActivo, p.EsGenerico))
             .ToListAsync(ct);
     }
 }
@@ -116,7 +118,7 @@ public sealed class CrearProveedorCommandHandler(IApplicationDbContext db) : IRe
     public async Task<ProveedorDto> Handle(CrearProveedorCommand request, CancellationToken ct)
     {
         var proveedor = Proveedor.Crear(request.RazonSocial, request.Cuit, request.Telefono, request.Email, request.Direccion);
-        await ReglasProveedor.ExigirCuitLibreAsync(db, proveedor.Cuit, null, ct);
+        await ReglasProveedor.ExigirCuitLibreAsync(db, proveedor.Cuit!, null, ct);
 
         db.Proveedores.Add(proveedor);
         await db.SaveChangesAsync(ct); // el índice único (TenantId, Cuit) cubre la carrera entre dos altas

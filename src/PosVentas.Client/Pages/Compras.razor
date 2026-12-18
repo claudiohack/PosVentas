@@ -54,7 +54,7 @@ else
                                     <span class="badge alerta">Stock bajo</span>
                                 }
                             </span>
-                            <span class="num">costo @Pesos(p.PrecioCompra)</span>
+                            <span class="num">costo @Pesos(p.PrecioCompra ?? 0m)</span>
                             <button class="btn-agregar" @onclick="() => Agregar(p)">+ Agregar</button>
                         </li>
                     }
@@ -94,7 +94,7 @@ else
                     <option value="@Guid.Empty">Elegí un proveedor…</option>
                     @foreach (var p in proveedores)
                     {
-                        <option value="@p.Id">@p.RazonSocial (@p.CuitFormateado)</option>
+                        <option value="@p.Id">@p.Descripcion</option>
                     }
                 </select>
             </label>

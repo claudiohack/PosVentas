@@ -56,13 +56,17 @@ public sealed record ResultadoImportacionDto(
 [RequierePermiso(Permisos.ProductosExportar)]
 public sealed record ExportarProductosQuery : IRequest<ArchivoGeneradoDto>;
 
-public sealed class ExportarProductosQueryHandler(IApplicationDbContext db, IPlanillaProductos planilla)
+public sealed class ExportarProductosQueryHandler(IApplicationDbContext db, IPlanillaProductos planilla, ICurrentUserService usuario)
     : IRequestHandler<ExportarProductosQuery, ArchivoGeneradoDto>
 {
     public const string TipoXlsx = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
     public async Task<ArchivoGeneradoDto> Handle(ExportarProductosQuery request, CancellationToken ct)
     {
+        // La planilla lleva costos y márgenes
+        if (!VisibilidadCostos.PuedeVer(usuario))
+            throw new AccesoDenegadoException("Para exportar el catálogo necesitás el permiso de ver costos y ganancia.");
+
         // Incluye los dados de baja: la planilla es también el respaldo completo del catálogo.
         var productos = await db.Productos.AsNoTracking().Include(p => p.Categoria)
             .OrderBy(p => p.Categoria!.OrdenDisplay).ThenBy(p => p.Categoria!.Nombre).ThenBy(p => p.Nombre)
@@ -115,7 +119,8 @@ public sealed class ImportarProductosCommandHandler(
 
         var estado = new EstadoImportacion(
             await db.Productos.ToListAsync(ct),
-            await db.Categorias.ToListAsync(ct));
+            await db.Categorias.ToListAsync(ct),
+            await ReglasProducto.ProveedorGenericoAsync(db, ct));
         var errores = new List<ErrorFilaImportacion>(lectura.Errores);
 
         foreach (var fila in lectura.Filas)
@@ -236,7 +241,8 @@ public sealed class ImportarProductosCommandHandler(
         decimal? precioFijo, decimal iva, decimal stockMinimo, bool venderSinStock, bool activo, decimal stockInicial)
     {
         var precioCompra = Money.Crear(costo, null);
-        var producto = Producto.Crear(sku, nombre, precioCompra, margen, iva, categoria.Id, venderSinStock, stockMinimo);
+        // Los artículos nuevos de la planilla quedan con el proveedor general; se cambia después en el ABM
+        var producto = Producto.Crear(sku, nombre, precioCompra, margen, iva, categoria.Id, s.ProveedorGenericoId, venderSinStock, stockMinimo);
         producto.AsignarCodigoBarras(codigoBarras);
         if (precioFijo.HasValue)
             ReglasProducto.AplicarPrecios(producto, precioCompra, margen, precioFijo);
@@ -298,8 +304,9 @@ public sealed class ImportarProductosCommandHandler(
 
     private sealed class EstadoImportacion
     {
-        public EstadoImportacion(List<Producto> productos, List<Categoria> categorias)
+        public EstadoImportacion(List<Producto> productos, List<Categoria> categorias, Guid proveedorGenericoId)
         {
+            ProveedorGenericoId = proveedorGenericoId;
             ProductoPorSku = productos.ToDictionary(p => p.Sku.Value);
             SkuPorCodigo = productos.Where(p => p.CodigoBarras is not null).ToDictionary(p => p.CodigoBarras!, p => p.Sku.Value);
             CategoriaPorNombre = new Dictionary<string, Categoria>(StringComparer.OrdinalIgnoreCase);
@@ -308,6 +315,7 @@ public sealed class ImportarProductosCommandHandler(
             UltimoOrden = categorias.Count == 0 ? 0 : categorias.Max(c => c.OrdenDisplay);
         }
 
+        public Guid ProveedorGenericoId { get; }
         public Dictionary<string, Producto> ProductoPorSku { get; }
         public Dictionary<string, string> SkuPorCodigo { get; }
         public Dictionary<string, Categoria> CategoriaPorNombre { get; }

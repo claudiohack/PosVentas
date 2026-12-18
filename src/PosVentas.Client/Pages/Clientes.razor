@@ -79,6 +79,10 @@
                     <th class="num">Límite</th>
                     <th class="num">Saldo</th>
                     <th class="num">Disponible</th>
+                    @if (listas.Count > 0)
+                    {
+                        <th>Lista de precios</th>
+                    }
                     <th></th>
                 </tr>
             </thead>
@@ -91,6 +95,26 @@
                         <td class="num">@(c.PermiteCuentaCorriente ? Pesos(c.LimiteCredito) : "—")</td>
                         <td class="num @(c.SaldoActual > 0 ? "faltante" : null)">@Pesos(c.SaldoActual)</td>
                         <td class="num">@(c.PermiteCuentaCorriente ? Pesos(c.CreditoDisponible) : "—")</td>
+                        @if (listas.Count > 0)
+                        {
+                            <td>
+                                @if (EsAdmin && !c.EsConsumidorFinal)
+                                {
+                                    <select value="@(c.ListaPreciosId?.ToString() ?? "")" disabled="@procesando"
+                                            @onchange="e => CambiarListaAsync(c, e.Value as string)" aria-label="Lista de precios de @c.RazonSocial">
+                                        <option value="">Precios de cada artículo</option>
+                                        @foreach (var l in listas)
+                                        {
+                                            <option value="@l.Id">@l.Nombre</option>
+                                        }
+                                    </select>
+                                }
+                                else
+                                {
+                                    @(listas.FirstOrDefault(l => l.Id == c.ListaPreciosId)?.Nombre ?? "—")
+                                }
+                            </td>
+                        }
                         <td class="acciones-fila">
                             @if (!c.EsConsumidorFinal)
                             {
@@ -137,9 +161,28 @@
         await CargarAsync();
     }
 
+    private List<ListaPreciosDto> listas = [];
+
     private async Task CargarAsync()
     {
-        await EjecutarAsync(async () => clientes = await Api.ObtenerClientesAsync(buscar, soloCuentaCorriente));
+        await EjecutarAsync(async () =>
+        {
+            clientes = await Api.ObtenerClientesAsync(buscar, soloCuentaCorriente);
+            if (Sesion.Tiene(Permisos.ProductosConsultar))
+                listas = await Api.ObtenerListasPreciosAsync();
+        });
+    }
+
+    private async Task CambiarListaAsync(ClienteDto cliente, string? valor)
+    {
+        mensaje = null;
+        Guid? lista = Guid.TryParse(valor, out var id) ? id : null;
+        await EjecutarAsync(async () =>
+        {
+            var actualizado = await Api.AsignarListaPreciosClienteAsync(cliente.Id, lista);
+            mensaje = $"{actualizado.RazonSocial}: " + (lista is null ? "precios de cada artículo." : $"lista '{listas.First(l => l.Id == lista).Nombre}'.");
+            clientes = await Api.ObtenerClientesAsync(buscar, soloCuentaCorriente);
+        });
     }
 
     private async Task CrearAsync()

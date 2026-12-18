@@ -21,7 +21,7 @@ public sealed class ObtenerProductosQueryValidator : AbstractValidator<ObtenerPr
     }
 }
 
-public sealed class ObtenerProductosQueryHandler(IApplicationDbContext db)
+public sealed class ObtenerProductosQueryHandler(IApplicationDbContext db, ICurrentUserService usuario)
     : IRequestHandler<ObtenerProductosQuery, IReadOnlyList<ProductoDto>>
 {
     private const int LimiteResultados = 200;
@@ -52,7 +52,8 @@ public sealed class ObtenerProductosQueryHandler(IApplicationDbContext db)
             .Include(p => p.Categoria)
             .ToListAsync(cancellationToken);
 
-        return productos.Select(ProductoMapper.ToDto).ToList();
+        var conCostos = VisibilidadCostos.PuedeVer(usuario);
+        return productos.Select(p => ProductoMapper.ToDto(p, conCostos)).ToList();
     }
 }
 
@@ -60,7 +61,7 @@ public sealed class ObtenerProductosQueryHandler(IApplicationDbContext db)
 
 public sealed record ObtenerProductoPorIdQuery(Guid Id) : IRequest<ProductoDto>;
 
-public sealed class ObtenerProductoPorIdQueryHandler(IApplicationDbContext db)
+public sealed class ObtenerProductoPorIdQueryHandler(IApplicationDbContext db, ICurrentUserService usuario)
     : IRequestHandler<ObtenerProductoPorIdQuery, ProductoDto>
 {
     public async Task<ProductoDto> Handle(ObtenerProductoPorIdQuery request, CancellationToken cancellationToken)
@@ -71,20 +72,21 @@ public sealed class ObtenerProductoPorIdQueryHandler(IApplicationDbContext db)
             .SingleOrDefaultAsync(p => p.Id == request.Id, cancellationToken)
             ?? throw new NotFoundException(nameof(Producto), request.Id);
 
-        return ProductoMapper.ToDto(producto);
+        return ProductoMapper.ToDto(producto, VisibilidadCostos.PuedeVer(usuario));
     }
 }
 
 internal static class ProductoMapper
 {
-    public static ProductoDto ToDto(Producto p) => new(
+    /// <param name="conCostos">False: costo y % de ganancia van en null (usuario sin permiso para verlos).</param>
+    public static ProductoDto ToDto(Producto p, bool conCostos) => new(
         p.Id,
         p.Sku.Value,
         p.Nombre,
         p.CategoriaId,
         p.Categoria?.Nombre,
-        p.PrecioCompra.Monto,
-        p.PorcentajeGanancia,
+        conCostos ? p.PrecioCompra.Monto : null,
+        conCostos ? p.PorcentajeGanancia : null,
         p.PrecioVenta.Monto,
         p.PrecioVenta.Moneda,
         p.PorcentajeIva,
@@ -95,7 +97,25 @@ internal static class ProductoMapper
         p.EstaActivo,
         p.CodigoBarras,
         p.Icono,
-        p.EsFavorito);
+        p.EsFavorito,
+        p.ProveedorId);
+}
+
+// ---------- Proveedores para elegir en el artículo ----------
+
+public sealed record ProveedorOpcionDto(Guid Id, string RazonSocial, bool EsGenerico);
+
+/// <summary>Proveedores activos, el general primero.</summary>
+public sealed record ObtenerProveedoresParaProductosQuery : IRequest<IReadOnlyList<ProveedorOpcionDto>>;
+
+public sealed class ObtenerProveedoresParaProductosQueryHandler(IApplicationDbContext db)
+    : IRequestHandler<ObtenerProveedoresParaProductosQuery, IReadOnlyList<ProveedorOpcionDto>>
+{
+    public async Task<IReadOnlyList<ProveedorOpcionDto>> Handle(ObtenerProveedoresParaProductosQuery request, CancellationToken ct) =>
+        await db.Proveedores.AsNoTracking().Where(p => p.EstaActivo)
+            .OrderByDescending(p => p.EsGenerico).ThenBy(p => p.RazonSocial)
+            .Select(p => new ProveedorOpcionDto(p.Id, p.RazonSocial, p.EsGenerico))
+            .ToListAsync(ct);
 }
 
 // ---------- Acceso rápido del mostrador ----------
@@ -103,7 +123,7 @@ internal static class ProductoMapper
 /// <summary>Favoritos activos del comercio para la grilla del mostrador (marcados a mano en el ABM).</summary>
 public sealed record ObtenerProductosFavoritosQuery : IRequest<IReadOnlyList<ProductoDto>>;
 
-public sealed class ObtenerProductosFavoritosQueryHandler(IApplicationDbContext db)
+public sealed class ObtenerProductosFavoritosQueryHandler(IApplicationDbContext db, ICurrentUserService usuario)
     : IRequestHandler<ObtenerProductosFavoritosQuery, IReadOnlyList<ProductoDto>>
 {
     public const int Maximo = 24;
@@ -115,6 +135,7 @@ public sealed class ObtenerProductosFavoritosQueryHandler(IApplicationDbContext 
             .OrderBy(p => p.Nombre)
             .Take(Maximo)
             .ToListAsync(ct);
-        return favoritos.Select(ProductoMapper.ToDto).ToList();
+        var conCostos = VisibilidadCostos.PuedeVer(usuario);
+        return favoritos.Select(p => ProductoMapper.ToDto(p, conCostos)).ToList();
     }
 }

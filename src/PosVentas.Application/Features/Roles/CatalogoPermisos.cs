@@ -15,7 +15,11 @@ public static class CatalogoPermisos
         [
             new(Permisos.VentasRegistrar, "Vender", "Registrar ventas en el mostrador y reintentar su factura."),
             new(Permisos.VentasConsultar, "Consultar ventas", "Ver el historial de ventas, comprobantes y anulaciones."),
-            new(Permisos.VentasAnular, "Anular ventas", "Anular ventas (revierte stock, caja y cuenta corriente) y emitir la nota de crédito.")
+            new(Permisos.VentasAnular, "Anular ventas", "Anular ventas (revierte stock, caja y cuenta corriente) y emitir la nota de crédito."),
+            new(Permisos.VentasElegirLista, "Elegir lista de precios al vender",
+                "Vender con una lista de precios distinta de la del cliente. Sin este permiso, se aplica sola la lista del cliente."),
+            new(Permisos.VentasRebajar, "Hacer rebajas al vender",
+                "Bajar el precio de un artículo en el mostrador. Nunca por debajo del costo; queda registrado en Auditoría.")
         ]),
         new("Caja",
         [
@@ -31,6 +35,8 @@ public static class CatalogoPermisos
         new("Catálogo",
         [
             new(Permisos.ProductosConsultar, "Consultar productos", "Ver productos, categorías, precios y stock."),
+            new(Permisos.ProductosVerCostos, "Ver costos y ganancia",
+                "Ver el costo y el % de ganancia de los artículos. Quien gestiona productos o registra compras los ve igual."),
             new(Permisos.ProductosGestionar, "Gestionar productos", "Crear, editar, dar de baja productos y ajustar stock."),
             new(Permisos.ProductosStockMinimo, "Configurar stock mínimo", "Cambiar el umbral de alerta de stock bajo."),
             new(Permisos.ProductosExportar, "Exportar productos", "Descargar el catálogo en Excel."),

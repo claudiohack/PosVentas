@@ -96,6 +96,12 @@ internal sealed class VentaConfiguration : IEntityTypeConfiguration<Venta>
             .HasForeignKey(v => v.CajaSesionId)
             .OnDelete(DeleteBehavior.Restrict);
 
+        builder.Property(v => v.NombreListaPrecios).HasMaxLength(ListaPrecios.LongitudMaximaNombre);
+        builder.HasOne<ListaPrecios>()
+            .WithMany()
+            .HasForeignKey(v => v.ListaPreciosId)
+            .OnDelete(DeleteBehavior.Restrict);
+
         builder.HasMany(v => v.Detalles)
             .WithOne()
             .HasForeignKey(d => d.VentaId)
@@ -189,6 +195,8 @@ internal sealed class VentaDetalleConfiguration : IEntityTypeConfiguration<Venta
         builder.Property(d => d.Subtotal).HasPrecision(18, 2);
         builder.Property(d => d.MontoIva).HasPrecision(18, 2);
         builder.Property(d => d.CostoUnitario).HasPrecision(18, 2);
+        builder.Property(d => d.PrecioSinRebaja).HasPrecision(18, 2);
+        builder.Ignore(d => d.TieneRebaja);
 
         builder.HasOne<Producto>()
             .WithMany()

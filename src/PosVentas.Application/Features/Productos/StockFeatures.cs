@@ -12,7 +12,7 @@ namespace PosVentas.Application.Features.Productos;
 /// <summary>Productos activos con StockActual &lt;= StockMinimo, los más críticos primero.</summary>
 public sealed record ObtenerProductosStockBajoQuery : IRequest<IReadOnlyList<ProductoDto>>;
 
-public sealed class ObtenerProductosStockBajoQueryHandler(IApplicationDbContext db)
+public sealed class ObtenerProductosStockBajoQueryHandler(IApplicationDbContext db, ICurrentUserService usuario)
     : IRequestHandler<ObtenerProductosStockBajoQuery, IReadOnlyList<ProductoDto>>
 {
     private const int LimiteResultados = 500;
@@ -27,7 +27,8 @@ public sealed class ObtenerProductosStockBajoQueryHandler(IApplicationDbContext 
             .Include(p => p.Categoria)
             .ToListAsync(ct);
 
-        return productos.Select(ProductoMapper.ToDto).ToList();
+        var conCostos = VisibilidadCostos.PuedeVer(usuario);
+        return productos.Select(p => ProductoMapper.ToDto(p, conCostos)).ToList();
     }
 }
 
@@ -44,7 +45,7 @@ public sealed class ConfigurarStockMinimoCommandValidator : AbstractValidator<Co
     }
 }
 
-public sealed class ConfigurarStockMinimoCommandHandler(IApplicationDbContext db)
+public sealed class ConfigurarStockMinimoCommandHandler(IApplicationDbContext db, ICurrentUserService usuario)
     : IRequestHandler<ConfigurarStockMinimoCommand, ProductoDto>
 {
     public async Task<ProductoDto> Handle(ConfigurarStockMinimoCommand request, CancellationToken ct)
@@ -55,6 +56,6 @@ public sealed class ConfigurarStockMinimoCommandHandler(IApplicationDbContext db
 
         producto.ConfigurarStockMinimo(request.StockMinimo);
         await db.SaveChangesAsync(ct);
-        return ProductoMapper.ToDto(producto);
+        return ProductoMapper.ToDto(producto, VisibilidadCostos.PuedeVer(usuario));
     }
 }

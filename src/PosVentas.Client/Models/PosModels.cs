@@ -23,6 +23,16 @@ public enum CondicionIva
     Exento = 4
 }
 
+/// <param name="PorcentajeGanancia">Null si el usuario no ve costos.</param>
+public sealed record ListaPreciosDto(Guid Id, string Nombre, decimal? PorcentajeGanancia, bool EstaActivo, int Clientes);
+
+public sealed record PrecioEnListaDto(Guid ProductoId, decimal PrecioVenta);
+
+public sealed record ArticuloVistaListaDto(Guid Id, string Nombre, decimal PrecioPropio, decimal PrecioLista, decimal PorcentajeGananciaPropio);
+
+public sealed record VistaPreviaListaDto(
+    decimal PorcentajeGanancia, int ConCosto, int Bajan, int Suben, int Iguales, int SinCosto, List<ArticuloVistaListaDto> EjemplosQueBajan);
+
 public sealed record ClienteDto(
     Guid Id,
     string RazonSocial,
@@ -36,7 +46,8 @@ public sealed record ClienteDto(
     decimal SaldoActual,
     decimal CreditoDisponible,
     bool EsConsumidorFinal,
-    bool EstaActivo);
+    bool EstaActivo,
+    Guid? ListaPreciosId = null);
 
 public sealed record MovimientoCuentaCorrienteDto(
     Guid Id,
@@ -172,7 +183,8 @@ public sealed record ResumenSesionDto(
     string? ResultadoArqueo,
     string? Observaciones);
 
-public sealed record ItemVentaRequest(Guid ProductoId, decimal Cantidad);
+/// <param name="PrecioUnitario">Precio neto rebajado; null = el que corresponde.</param>
+public sealed record ItemVentaRequest(Guid ProductoId, decimal Cantidad, decimal? PrecioUnitario = null);
 
 public sealed record PagoRequest(MedioPago Medio, decimal Monto);
 
@@ -181,7 +193,8 @@ public sealed record RegistrarVentaRequest(
     Guid? ClienteId,
     string TipoComprobante,
     IReadOnlyList<ItemVentaRequest> Items,
-    IReadOnlyList<PagoRequest> Pagos)
+    IReadOnlyList<PagoRequest> Pagos,
+    Guid? ListaPreciosId = null)
 {
     /// <summary>Explícito para la API: true cuando se pide factura electrónica.</summary>
     public bool EsFacturaAfip => TipoComprobante != Comprobantes.Ticket;
@@ -195,7 +208,8 @@ public sealed record VentaDetalleDto(
     decimal PorcentajeIva,
     decimal Subtotal,
     decimal MontoIva,
-    decimal Total);
+    decimal Total,
+    decimal? PrecioSinRebaja = null);
 
 public sealed record VentaPagoDto(MedioPago Medio, decimal Monto);
 
@@ -220,7 +234,8 @@ public sealed record VentaDto(
     long? NumeroComprobante,
     string? Cae,
     DateTime? VencimientoCae,
-    EstadoVenta Estado = EstadoVenta.Activa)
+    EstadoVenta Estado = EstadoVenta.Activa,
+    string? ListaPrecios = null)
 {
     public string? NumeroFormateado => NumeroComprobante is { } n ? $"{PuntoVenta:00000}-{n:00000000}" : null;
 }
@@ -231,8 +246,29 @@ public sealed class RenglonCarrito(ProductoDto producto)
     public ProductoDto Producto { get; } = producto;
     public decimal Cantidad { get; set; } = 1;
 
+    /// <summary>Precio que corresponde: el propio del artículo o el de la lista elegida (lo calcula la API).</summary>
+    public decimal PrecioBase { get; private set; } = producto.PrecioVenta;
+
+    /// <summary>Precio neto del renglón: el que corresponde o uno rebajado (permiso "ventas.rebajar").</summary>
+    public decimal PrecioUnitario { get; set; } = producto.PrecioVenta;
+
+    public bool TieneRebaja => PrecioUnitario != PrecioBase;
+
+    /// <summary>Cambia el precio que corresponde (otra lista) y descarta la rebaja.</summary>
+    public void FijarPrecioBase(decimal precio)
+    {
+        PrecioBase = precio;
+        PrecioUnitario = precio;
+    }
+
+    /// <summary>Costo conocido (solo si el usuario ve costos) y el renglón por debajo de él.</summary>
+    public bool BajoCosto => Producto.PrecioCompra is { } costo && PrecioUnitario < costo;
+
+    /// <summary>Ganancia neta del renglón; null si el usuario no ve costos.</summary>
+    public decimal? Ganancia => Producto.PrecioCompra is { } costo ? decimal.Round((PrecioUnitario - costo) * Cantidad, 2, MidpointRounding.AwayFromZero) : null;
+
     // Mismo redondeo que el dominio (2 decimales, alejándose de cero)
-    public decimal Subtotal => decimal.Round(Cantidad * Producto.PrecioVenta, 2, MidpointRounding.AwayFromZero);
+    public decimal Subtotal => decimal.Round(Cantidad * PrecioUnitario, 2, MidpointRounding.AwayFromZero);
     public decimal Iva => decimal.Round(Subtotal * Producto.PorcentajeIva / 100m, 2, MidpointRounding.AwayFromZero);
     public decimal Total => Subtotal + Iva;
 }

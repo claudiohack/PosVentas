@@ -32,6 +32,12 @@ public sealed class Venta : TenantEntity
     public EstadoVenta Estado { get; private set; } = EstadoVenta.Activa;
     public bool EsFiscal => !string.IsNullOrEmpty(Cae);
 
+    /// <summary>Lista de precios con la que se vendió (null = precios propios de cada artículo).</summary>
+    public Guid? ListaPreciosId { get; private set; }
+
+    /// <summary>Nombre de la lista al vender: el comprobante no cambia si después se renombra.</summary>
+    public string? NombreListaPrecios { get; private set; }
+
     /// <summary>Vuelto entregado en efectivo (lo pagado por encima del total).</summary>
     public decimal Vuelto { get; private set; }
 
@@ -94,8 +100,29 @@ public sealed class Venta : TenantEntity
         MarcarModificado();
     }
 
-    /// <summary>Agrega un renglón y descuenta el stock del producto mediante su método de dominio.</summary>
-    public void AgregarItem(Producto producto, decimal cantidad)
+    /// <summary>Fija la lista de precios de la venta. Va antes de agregar ítems: el precio se congela en cada renglón.</summary>
+    public void AplicarListaPrecios(ListaPrecios lista)
+    {
+        ArgumentNullException.ThrowIfNull(lista);
+        if (_detalles.Count > 0)
+            throw new DomainException("La lista de precios se elige antes de agregar artículos.");
+        if (!lista.EstaActivo)
+            throw new DomainException($"La lista '{lista.Nombre}' está dada de baja.");
+        _lista = lista;
+        ListaPreciosId = lista.Id;
+        NombreListaPrecios = lista.Nombre;
+        MarcarModificado();
+    }
+
+    private ListaPrecios? _lista;
+
+    /// <summary>
+    /// Agrega un renglón y descuenta el stock del producto mediante su método de dominio. El precio es el propio
+    /// del artículo o, si la venta tiene lista, el de la lista. Con <paramref name="precioRebajado"/> menor a ese
+    /// precio el renglón queda con rebaja: nunca por debajo del costo ni por encima del precio que correspondía.
+    /// (Quién puede rebajar lo controla la aplicación con su permiso.)
+    /// </summary>
+    public void AgregarItem(Producto producto, decimal cantidad, decimal? precioRebajado = null)
     {
         ArgumentNullException.ThrowIfNull(producto);
         if (EsFiscal)
@@ -105,7 +132,20 @@ public sealed class Venta : TenantEntity
 
         producto.DescontarStock(cantidad);
 
-        _detalles.Add(VentaDetalle.Crear(Id, producto, cantidad));
+        var precio = _lista is null ? producto.PrecioVenta.Monto : _lista.PrecioPara(producto).Monto;
+        decimal? sinRebaja = null;
+        if (precioRebajado is { } rebajado && rebajado != precio)
+        {
+            if (rebajado > precio)
+                throw new DomainException($"El precio de '{producto.Nombre}' no puede superar el que le corresponde ({precio:0.00}). La rebaja solo baja precios.");
+            if (rebajado <= 0)
+                throw new DomainException($"El precio de '{producto.Nombre}' tiene que ser mayor a cero.");
+            if (rebajado < producto.PrecioCompra.Monto)
+                throw new DomainException($"El precio de '{producto.Nombre}' no puede quedar por debajo del costo.");
+            sinRebaja = precio;
+            precio = decimal.Round(rebajado, 2, MidpointRounding.AwayFromZero);
+        }
+        _detalles.Add(VentaDetalle.Crear(Id, producto, cantidad, precio, sinRebaja));
         RecalcularTotales();
     }
 
