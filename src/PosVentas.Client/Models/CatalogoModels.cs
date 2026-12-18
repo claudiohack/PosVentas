@@ -110,6 +110,12 @@ public sealed record InvitacionDto(
 
 public sealed record InvitacionCreadaDto(Guid Id, string Token, DateTime VenceUtc, string? EmailDestinatario);
 
+/// <summary>Los utm de la llegada a /registro. El servidor vuelve a validar cada valor.</summary>
+public sealed record OrigenRegistroDto(string? UtmSource, string? UtmMedium, string? UtmCampaign, string? UtmContent, string? UtmTerm)
+{
+    public bool Vacio => UtmSource is null && UtmMedium is null && UtmCampaign is null && UtmContent is null && UtmTerm is null;
+}
+
 /// <summary>
 /// Alta de comercio, para los dos caminos: con código de invitación o registro abierto (con email a confirmar).
 /// <see cref="ConInvitacion"/> decide cuál de los dos datos es obligatorio.
@@ -127,6 +133,10 @@ public sealed class RegistroComercioFormulario : IValidatableObject
 
     /// <summary>Campo trampa contra robots: oculto en la pantalla, una persona nunca lo completa.</summary>
     public string? Sitio { get; set; }
+
+    /// <summary>utm con que se llegó a /registro (del anuncio o del sitio), para medir de dónde vienen las altas.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public OrigenRegistroDto? Origen { get; set; }
 
     [Required(ErrorMessage = "Ingresá el nombre del comercio.")]
     [StringLength(150)]

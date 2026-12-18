@@ -91,6 +91,11 @@ internal sealed class RegistroPendienteConfiguration : IEntityTypeConfiguration<
         builder.Property(r => r.PasswordHash).IsRequired().HasMaxLength(100);
         builder.Property(r => r.TokenHash).IsRequired().HasMaxLength(RegistroPendiente.LongitudHash).IsFixedLength();
         builder.Property(r => r.RowVersion).IsRowVersion();
+        builder.Property(r => r.UtmSource).HasMaxLength(OrigenRegistro.LongitudMaxima);
+        builder.Property(r => r.UtmMedium).HasMaxLength(OrigenRegistro.LongitudMaxima);
+        builder.Property(r => r.UtmCampaign).HasMaxLength(OrigenRegistro.LongitudMaxima);
+        builder.Property(r => r.UtmContent).HasMaxLength(OrigenRegistro.LongitudMaxima);
+        builder.Property(r => r.UtmTerm).HasMaxLength(OrigenRegistro.LongitudMaxima);
 
         builder.HasOne<Comercio>().WithMany().HasForeignKey(r => r.ComercioCreadoId).OnDelete(DeleteBehavior.Restrict);
 
