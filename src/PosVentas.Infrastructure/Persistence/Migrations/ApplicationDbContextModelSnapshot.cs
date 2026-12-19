@@ -686,6 +686,9 @@ namespace PosVentas.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<bool>("AplicaATodos")
+                        .HasColumnType("bit");
+
                     b.Property<bool>("EstaActivo")
                         .HasColumnType("bit");
 
@@ -2071,6 +2074,27 @@ namespace PosVentas.Infrastructure.Persistence.Migrations
                         .HasForeignKey("TenantId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.OwnsMany("PosVentas.Domain.Entities.AlcanceListaPrecios", "Alcance", b1 =>
+                        {
+                            b1.Property<Guid>("ListaPreciosId")
+                                .HasColumnType("uniqueidentifier");
+
+                            b1.Property<int>("Tipo")
+                                .HasColumnType("int");
+
+                            b1.Property<Guid>("ReferenciaId")
+                                .HasColumnType("uniqueidentifier");
+
+                            b1.HasKey("ListaPreciosId", "Tipo", "ReferenciaId");
+
+                            b1.ToTable("ListasPreciosAlcance", (string)null);
+
+                            b1.WithOwner()
+                                .HasForeignKey("ListaPreciosId");
+                        });
+
+                    b.Navigation("Alcance");
                 });
 
             modelBuilder.Entity("PosVentas.Domain.Entities.MovimientoCaja", b =>

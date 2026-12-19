@@ -497,6 +497,12 @@ input.cantidad { min-height: 34px; padding: 0.3rem 0.5rem; }
 .alcance-aumento { border: 1px solid var(--pv-borde, #dde3ee); border-radius: 8px; padding: 0.6rem 0.9rem; margin: 0 0 1rem; display: grid; gap: 0.4rem; }
 .alcance-aumento legend { font-weight: 600; font-size: 0.9rem; padding: 0 0.3rem; }
 .alcance-aumento select { margin-left: 1.6rem; max-width: 22rem; }
+/* Alcance de una lista de precios: categorías, proveedores y artículos sueltos */
+.alcance-grupo { display: grid; gap: 0.25rem; margin-left: 1.6rem; padding-top: 0.4rem; border-top: 1px solid var(--pv-borde, #dde3ee); max-height: 14rem; overflow-y: auto; }
+.alcance-grupo input[type=search] { max-width: 22rem; }
+.chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.chips li { background: var(--pv-fondo-suave, #eef2f8); border-radius: 999px; padding: 0.15rem 0.3rem 0.15rem 0.7rem; font-size: 0.9rem; }
+.resultados-busqueda { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.1rem; }
 .campo-porcentaje { display: inline-flex; align-items: center; gap: 0.4rem; }
 .campo-porcentaje input { width: 8rem; }
 .advertencia { color: #92400e; background: #fef3c7; border-radius: 6px; padding: 0.4rem 0.7rem; font-size: 0.88rem; }

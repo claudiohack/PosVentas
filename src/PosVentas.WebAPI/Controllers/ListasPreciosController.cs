@@ -37,7 +37,8 @@ public sealed class ListasPreciosController(ISender mediator) : ControllerBase
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<ActionResult<ListaPreciosDto>> Actualizar(Guid id, ListaPreciosRequest r, CancellationToken ct)
-        => Ok(await mediator.Send(new ActualizarListaPreciosCommand(id, r.Nombre, r.PorcentajeGanancia), ct));
+        => Ok(await mediator.Send(new ActualizarListaPreciosCommand(id, r.Nombre, r.PorcentajeGanancia,
+            r.AplicaATodos, r.CategoriaIds, r.ProveedorIds, r.ProductoIds), ct));
 
     /// <summary>Activa o da de baja la lista. Una lista asignada a clientes activos no se da de baja (422).</summary>
     [HttpPatch("{id:guid}/estado")]
@@ -55,6 +56,14 @@ public sealed class ListasPreciosController(ISender mediator) : ControllerBase
     public async Task<ActionResult<VistaPreviaListaDto>> VistaPrevia([FromQuery] decimal porcentaje, CancellationToken ct)
         => Ok(await mediator.Send(new VistaPreviaListaQuery(porcentaje), ct));
 
+    /// <summary>Lo mismo, para una lista que vale solo para ciertas categorías, proveedores o artículos.</summary>
+    [HttpPost("vista-previa")]
+    [AutorizarPermiso(Permisos.ProductosGestionar)]
+    [ProducesResponseType<VistaPreviaListaDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<VistaPreviaListaDto>> VistaPreviaConAlcance(VistaPreviaListaQuery query, CancellationToken ct)
+        => Ok(await mediator.Send(query, ct));
+
     /// <summary>Precio neto de cada artículo en la lista (para el mostrador).</summary>
     [HttpPost("{id:guid}/precios")]
     [AutorizarPermiso(Permisos.VentasRegistrar)]
@@ -63,7 +72,8 @@ public sealed class ListasPreciosController(ISender mediator) : ControllerBase
     public async Task<ActionResult<IReadOnlyList<PrecioEnListaDto>>> Precios(Guid id, PreciosRequest r, CancellationToken ct)
         => Ok(await mediator.Send(new PreciosEnListaQuery(id, r.ProductoIds ?? []), ct));
 
-    public sealed record ListaPreciosRequest(string Nombre, decimal PorcentajeGanancia);
+    public sealed record ListaPreciosRequest(string Nombre, decimal PorcentajeGanancia, bool AplicaATodos = true,
+        IReadOnlyList<Guid>? CategoriaIds = null, IReadOnlyList<Guid>? ProveedorIds = null, IReadOnlyList<Guid>? ProductoIds = null);
     public sealed record EstadoListaRequest(bool Activa);
     public sealed record PreciosRequest(IReadOnlyList<Guid>? ProductoIds);
 }
