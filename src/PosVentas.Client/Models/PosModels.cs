@@ -24,14 +24,21 @@ public enum CondicionIva
 }
 
 /// <param name="PorcentajeGanancia">Null si el usuario no ve costos.</param>
-public sealed record ListaPreciosDto(Guid Id, string Nombre, decimal? PorcentajeGanancia, bool EstaActivo, int Clientes);
+public sealed record ListaPreciosDto(Guid Id, string Nombre, decimal? PorcentajeGanancia, bool EstaActivo, int Clientes,
+    bool AplicaATodos = true, List<Guid>? CategoriaIds = null, List<Guid>? ProveedorIds = null, List<ArticuloAlcanceDto>? Productos = null);
+
+public sealed record ArticuloAlcanceDto(Guid Id, string Nombre, string Sku);
+
+/// <summary>A qué artículos se aplica una lista: todos, o las categorías, proveedores y artículos elegidos.</summary>
+public sealed record AlcanceListaFormulario(bool AplicaATodos, IReadOnlyList<Guid> CategoriaIds, IReadOnlyList<Guid> ProveedorIds, IReadOnlyList<Guid> ProductoIds);
 
 public sealed record PrecioEnListaDto(Guid ProductoId, decimal PrecioVenta);
 
 public sealed record ArticuloVistaListaDto(Guid Id, string Nombre, decimal PrecioPropio, decimal PrecioLista, decimal PorcentajeGananciaPropio);
 
 public sealed record VistaPreviaListaDto(
-    decimal PorcentajeGanancia, int ConCosto, int Bajan, int Suben, int Iguales, int SinCosto, List<ArticuloVistaListaDto> EjemplosQueBajan);
+    decimal PorcentajeGanancia, int ConCosto, int Bajan, int Suben, int Iguales, int SinCosto, List<ArticuloVistaListaDto> EjemplosQueBajan,
+    int FueraDeLista = 0);
 
 public sealed record ClienteDto(
     Guid Id,

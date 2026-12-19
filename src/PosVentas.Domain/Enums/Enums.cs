@@ -146,3 +146,11 @@ public enum EstadoPedido
     Confirmado = 2,
     Cancelado = 3
 }
+
+/// <summary>Qué elige un renglón del alcance de una lista de precios.</summary>
+public enum TipoAlcanceLista
+{
+    Categoria = 1,
+    Proveedor = 2,
+    Producto = 3
+}

@@ -1,8 +1,11 @@
 using System.Net;
 using System.Net.Http.Json;
 using PosVentas.Application.Features.Cajas;
+using PosVentas.Application.Features.Categorias;
 using PosVentas.Application.Features.Clientes;
 using PosVentas.Application.Features.ListasPrecios;
+using PosVentas.Application.Features.Productos;
+using PosVentas.Application.Features.Proveedores;
 using PosVentas.Application.Features.Ventas;
 using PosVentas.IntegrationTests.Infrastructure;
 
@@ -117,6 +120,117 @@ public sealed class ListasPreciosTests(PosVentasApiFactory factory)
         var auditoria = await a.Http.GetStringAsync($"/api/auditoria?entidad=Cliente&entidadId={cliente.Id}");
         Assert.Contains("cliente.lista-precios-cambiada", auditoria);
         Assert.Contains("precios propios", auditoria);
+    }
+
+    [Fact]
+    public async Task Una_lista_puede_valer_solo_para_ciertas_categorias_proveedores_o_articulos()
+    {
+        var a = await factory.RegistrarComercioAsync();
+        var general = await a.CategoriaGeneralAsync();
+        var bebidas = await CrearCategoriaAsync(a, "Bebidas");
+        var sur = await CrearProveedorAsync(a, "Distribuidora Sur");
+        // Todos con costo 100 y margen 30 % (precio propio 130)
+        var gaseosa = await CrearProductoAsync(a, "AL-BEB", bebidas, null);      // entra por categoría
+        var harina = await CrearProductoAsync(a, "AL-SUR", general, sur.Id);     // entra por proveedor
+        var yerba = await CrearProductoAsync(a, "AL-SUELTO", general, null);     // entra por sí mismo
+        var arroz = await CrearProductoAsync(a, "AL-AFUERA", general, null);     // queda afuera
+
+        // Sin elegir nada y sin "todos": no se puede
+        Assert.Equal(HttpStatusCode.BadRequest, (await a.Http.PostAsJsonAsync("/api/listas-precios",
+            new { nombre = "Vacía", porcentajeGanancia = 20m, aplicaATodos = false })).StatusCode);
+
+        // Vista previa con el alcance: 3 artículos en la lista, el resto afuera
+        var previa = await (await a.Http.PostAsJsonAsync("/api/listas-precios/vista-previa", new
+        {
+            porcentajeGanancia = 20m, aplicaATodos = false, categoriaIds = new[] { bebidas }, proveedorIds = new[] { sur.Id }, productoIds = new[] { yerba }
+        })).Content.ReadFromJsonAsync<VistaPreviaListaDto>(ApiTestHelpers.Json);
+        Assert.Equal((3, 3, 1), (previa!.ConCosto, previa.Bajan, previa.FueraDeLista));
+
+        var respuesta = await a.Http.PostAsJsonAsync("/api/listas-precios", new
+        {
+            nombre = "Mayorista parcial", porcentajeGanancia = 20m, aplicaATodos = false,
+            categoriaIds = new[] { bebidas }, proveedorIds = new[] { sur.Id }, productoIds = new[] { yerba }
+        });
+        Assert.True(respuesta.StatusCode == HttpStatusCode.Created, await respuesta.Content.ReadAsStringAsync());
+        var lista = (await respuesta.Content.ReadFromJsonAsync<ListaPreciosDto>(ApiTestHelpers.Json))!;
+        Assert.False(lista.AplicaATodos);
+        Assert.Equal(bebidas, Assert.Single(lista.CategoriaIds));
+        Assert.Equal(sur.Id, Assert.Single(lista.ProveedorIds));
+        Assert.Equal("Producto AL-SUELTO", Assert.Single(lista.Productos).Nombre);
+
+        // Mostrador: los de la lista a costo + 20 % (120); el de afuera, a su precio propio (130)
+        async Task<Dictionary<Guid, decimal>> PreciosAsync() =>
+            (await (await a.Http.PostAsJsonAsync($"/api/listas-precios/{lista.Id}/precios", new { productoIds = new[] { gaseosa, harina, yerba, arroz } }))
+                .Content.ReadFromJsonAsync<List<PrecioEnListaDto>>(ApiTestHelpers.Json))!.ToDictionary(p => p.ProductoId, p => p.PrecioVenta);
+        var precios = await PreciosAsync();
+        Assert.Equal((120m, 120m, 120m, 130m), (precios[gaseosa], precios[harina], precios[yerba], precios[arroz]));
+
+        // La venta a un cliente con esa lista respeta lo mismo
+        var cliente = await a.CrearClienteAsync(0m, permiteCuentaCorriente: false);
+        Assert.Equal(HttpStatusCode.OK, (await a.Http.PutAsJsonAsync($"/api/clientes/{cliente.Id}/lista-precios", new { listaPreciosId = lista.Id })).StatusCode);
+        var sesion = await a.AbrirCajaAsync(0m);
+        Assert.Equal(130m, (await VenderAsync(a.Http, sesion.Id, cliente.Id, arroz, 157.30m, null)).Detalles.Single().PrecioUnitario);
+        Assert.Equal(120m, (await VenderAsync(a.Http, sesion.Id, cliente.Id, yerba, 145.20m, null)).Detalles.Single().PrecioUnitario);
+
+        // Un artículo nuevo de esa categoría entra solo
+        var nueva = await CrearProductoAsync(a, "AL-BEB2", bebidas, null);
+        var nuevos = await (await a.Http.PostAsJsonAsync($"/api/listas-precios/{lista.Id}/precios", new { productoIds = new[] { nueva } }))
+            .Content.ReadFromJsonAsync<List<PrecioEnListaDto>>(ApiTestHelpers.Json);
+        Assert.Equal(120m, Assert.Single(nuevos!).PrecioVenta);
+
+        // Edición: se saca el proveedor y se pasa el arroz adentro; después vuelve a "todos"
+        var editada = await a.Http.PutAsJsonAsync($"/api/listas-precios/{lista.Id}", new
+        {
+            nombre = "Mayorista parcial", porcentajeGanancia = 20m, aplicaATodos = false, categoriaIds = new[] { bebidas }, productoIds = new[] { yerba, arroz }
+        });
+        Assert.True(editada.StatusCode == HttpStatusCode.OK, await editada.Content.ReadAsStringAsync());
+        precios = await PreciosAsync();
+        Assert.Equal((120m, 130m, 120m, 120m), (precios[gaseosa], precios[harina], precios[yerba], precios[arroz]));
+
+        Assert.Equal(HttpStatusCode.OK, (await a.Http.PutAsJsonAsync($"/api/listas-precios/{lista.Id}",
+            new { nombre = "Mayorista parcial", porcentajeGanancia = 20m, aplicaATodos = true })).StatusCode);
+        precios = await PreciosAsync();
+        Assert.All(precios.Values, p => Assert.Equal(120m, p));
+
+        // Una categoría de otro comercio no se puede elegir
+        var b = await factory.RegistrarComercioAsync();
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await a.Http.PostAsJsonAsync("/api/listas-precios", new
+        {
+            nombre = "Ajena", porcentajeGanancia = 20m, aplicaATodos = false, categoriaIds = new[] { await b.CategoriaGeneralAsync() }
+        })).StatusCode);
+
+        // Auditoría con el alcance
+        var auditoria = await a.Http.GetStringAsync($"/api/auditoria?entidad=ListaPrecios&entidadId={lista.Id}");
+        Assert.Contains("1 categoría, 1 proveedor y 1 artículo", auditoria);
+        Assert.Contains("1 categoría y 2 artículos", auditoria);
+        Assert.Contains("todos los artículos", auditoria);
+    }
+
+    private static async Task<Guid> CrearCategoriaAsync(ComercioDePrueba a, string nombre)
+    {
+        var respuesta = await a.Http.PostAsJsonAsync("/api/categorias", new { nombre, descripcion = (string?)null, ordenDisplay = 1 });
+        Assert.Equal(HttpStatusCode.Created, respuesta.StatusCode);
+        return (await respuesta.Content.ReadFromJsonAsync<CategoriaDto>(ApiTestHelpers.Json))!.Id;
+    }
+
+    private static async Task<Guid> CrearProductoAsync(ComercioDePrueba a, string sku, Guid categoriaId, Guid? proveedorId)
+    {
+        var respuesta = await a.Http.PostAsJsonAsync("/api/productos", new
+        {
+            sku, nombre = $"Producto {sku}", precioCompra = 100m, moneda = "ARS", porcentajeGanancia = 30m,
+            porcentajeIva = 21m, categoriaId, venderSinStock = true, proveedorId
+        }, ApiTestHelpers.Json);
+        Assert.True(respuesta.StatusCode == HttpStatusCode.Created, await respuesta.Content.ReadAsStringAsync());
+        return (await respuesta.Content.ReadFromJsonAsync<ProductoDto>(ApiTestHelpers.Json))!.Id;
+    }
+
+    private static async Task<ProveedorDto> CrearProveedorAsync(ComercioDePrueba a, string razonSocial)
+    {
+        var cuit = Random.Shared.NextInt64(20_000_000_000, 34_999_999_999).ToString();
+        var respuesta = await a.Http.PostAsJsonAsync("/api/proveedores",
+            new { razonSocial, cuit, telefono = (string?)null, email = (string?)null, direccion = (string?)null });
+        Assert.Equal(HttpStatusCode.Created, respuesta.StatusCode);
+        return (await respuesta.Content.ReadFromJsonAsync<ProveedorDto>(ApiTestHelpers.Json))!;
     }
 
     private static async Task<ListaPreciosDto> CrearListaAsync(ComercioDePrueba a, string nombre, decimal porcentaje)

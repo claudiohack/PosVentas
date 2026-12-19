@@ -6,13 +6,18 @@ using PosVentas.Application.Common.Exceptions;
 using PosVentas.Application.Common.Interfaces;
 using PosVentas.Application.Features.Productos;
 using PosVentas.Domain.Entities;
+using PosVentas.Domain.Enums;
 using PosVentas.Domain.ValueObjects;
 
 namespace PosVentas.Application.Features.ListasPrecios;
 
 /// <param name="PorcentajeGanancia">Null para quien no ve costos: el porcentaje revela el margen.</param>
 /// <param name="Clientes">Clientes activos que la tienen asignada.</param>
-public sealed record ListaPreciosDto(Guid Id, string Nombre, decimal? PorcentajeGanancia, bool EstaActivo, int Clientes);
+/// <param name="AplicaATodos">True: vale para todos los artículos. False: solo para las categorías, proveedores y artículos elegidos.</param>
+public sealed record ListaPreciosDto(Guid Id, string Nombre, decimal? PorcentajeGanancia, bool EstaActivo, int Clientes,
+    bool AplicaATodos, IReadOnlyList<Guid> CategoriaIds, IReadOnlyList<Guid> ProveedorIds, IReadOnlyList<ArticuloAlcanceDto> Productos);
+
+public sealed record ArticuloAlcanceDto(Guid Id, string Nombre, string Sku);
 
 public sealed record PrecioEnListaDto(Guid ProductoId, decimal PrecioVenta);
 
@@ -21,8 +26,19 @@ public sealed record ArticuloVistaListaDto(Guid Id, string Nombre, decimal Preci
 /// <summary>Qué pasaría con los precios si se usa ese porcentaje, comparado con el precio propio de cada artículo.</summary>
 /// <param name="Bajan">Artículos cuyo precio en la lista queda por debajo de su precio propio (margen propio mayor al de la lista).</param>
 /// <param name="EjemplosQueBajan">Los que más bajan (hasta 20).</param>
+/// <param name="FueraDeLista">Artículos activos que no entran en la lista: se venden a su precio propio.</param>
 public sealed record VistaPreviaListaDto(
-    decimal PorcentajeGanancia, int ConCosto, int Bajan, int Suben, int Iguales, int SinCosto, IReadOnlyList<ArticuloVistaListaDto> EjemplosQueBajan);
+    decimal PorcentajeGanancia, int ConCosto, int Bajan, int Suben, int Iguales, int SinCosto, IReadOnlyList<ArticuloVistaListaDto> EjemplosQueBajan,
+    int FueraDeLista = 0);
+
+/// <summary>A qué artículos se aplica una lista (lo comparten el alta, la edición y la vista previa).</summary>
+public interface IAlcanceLista
+{
+    bool AplicaATodos { get; }
+    IReadOnlyList<Guid>? CategoriaIds { get; }
+    IReadOnlyList<Guid>? ProveedorIds { get; }
+    IReadOnlyList<Guid>? ProductoIds { get; }
+}
 
 internal static class ReglasLista
 {
@@ -34,8 +50,67 @@ internal static class ReglasLista
     }
 
     public static async Task<ListaPreciosDto> ToDtoAsync(IApplicationDbContext db, ListaPrecios l, bool conPorcentaje, CancellationToken ct) =>
-        new(l.Id, l.Nombre, conPorcentaje ? l.PorcentajeGanancia : null, l.EstaActivo,
-            await db.Clientes.CountAsync(c => c.ListaPreciosId == l.Id && c.EstaActivo, ct));
+        (await ToDtosAsync(db, [l], conPorcentaje,
+            new Dictionary<Guid, int> { [l.Id] = await db.Clientes.CountAsync(c => c.ListaPreciosId == l.Id && c.EstaActivo, ct) }, ct))[0];
+
+    public static async Task<IReadOnlyList<ListaPreciosDto>> ToDtosAsync(IApplicationDbContext db, IReadOnlyList<ListaPrecios> listas,
+        bool conPorcentaje, IReadOnlyDictionary<Guid, int> clientes, CancellationToken ct)
+    {
+        var idsProductos = listas.SelectMany(l => l.Alcance).Where(a => a.Tipo == TipoAlcanceLista.Producto).Select(a => a.ReferenciaId).Distinct().ToList();
+        var productos = idsProductos.Count == 0
+            ? new Dictionary<Guid, ArticuloAlcanceDto>()
+            : await db.Productos.AsNoTracking().Where(p => idsProductos.Contains(p.Id))
+                .Select(p => new ArticuloAlcanceDto(p.Id, p.Nombre, p.Sku.Value)).ToDictionaryAsync(p => p.Id, ct);
+
+        IReadOnlyList<Guid> De(ListaPrecios l, TipoAlcanceLista tipo) =>
+            l.Alcance.Where(a => a.Tipo == tipo).Select(a => a.ReferenciaId).ToList();
+
+        return listas.Select(l => new ListaPreciosDto(l.Id, l.Nombre, conPorcentaje ? l.PorcentajeGanancia : null, l.EstaActivo,
+            clientes.GetValueOrDefault(l.Id), l.AplicaATodos,
+            De(l, TipoAlcanceLista.Categoria), De(l, TipoAlcanceLista.Proveedor),
+            De(l, TipoAlcanceLista.Producto).Where(productos.ContainsKey).Select(id => productos[id]).OrderBy(p => p.Nombre).ToList()))
+            .ToList();
+    }
+
+    /// <summary>Lo elegido tiene que existir en el comercio (el filtro de tenant deja afuera lo de otros comercios).</summary>
+    public static async Task ExigirAlcanceValidoAsync(IApplicationDbContext db, IAlcanceLista r, CancellationToken ct)
+    {
+        if (r.AplicaATodos) return;
+        var cats = (r.CategoriaIds ?? []).Distinct().ToList();
+        var provs = (r.ProveedorIds ?? []).Distinct().ToList();
+        var prods = (r.ProductoIds ?? []).Distinct().ToList();
+        if (cats.Count > 0 && await db.Categorias.CountAsync(c => cats.Contains(c.Id), ct) != cats.Count)
+            throw new Domain.Common.DomainException("Alguna de las categorías elegidas no existe.");
+        if (provs.Count > 0 && await db.Proveedores.CountAsync(p => provs.Contains(p.Id), ct) != provs.Count)
+            throw new Domain.Common.DomainException("Alguno de los proveedores elegidos no existe.");
+        if (prods.Count > 0 && await db.Productos.CountAsync(p => prods.Contains(p.Id), ct) != prods.Count)
+            throw new Domain.Common.DomainException("Alguno de los artículos elegidos no existe.");
+    }
+
+    /// <summary>Para la auditoría: "todos los artículos" o "2 categorías, 1 proveedor y 3 artículos".</summary>
+    public static string DescribirAlcance(ListaPrecios l)
+    {
+        if (l.AplicaATodos) return "todos los artículos";
+        string Parte(TipoAlcanceLista t, string uno, string varios)
+        {
+            var n = l.Alcance.Count(a => a.Tipo == t);
+            return n == 0 ? "" : $"{n} {(n == 1 ? uno : varios)}";
+        }
+        var partes = new[] { Parte(TipoAlcanceLista.Categoria, "categoría", "categorías"), Parte(TipoAlcanceLista.Proveedor, "proveedor", "proveedores"),
+            Parte(TipoAlcanceLista.Producto, "artículo", "artículos") }.Where(p => p.Length > 0).ToArray();
+        return partes.Length == 1 ? partes[0] : string.Join(", ", partes[..^1]) + " y " + partes[^1];
+    }
+}
+
+public abstract class AlcanceListaValidator<T> : AbstractValidator<T> where T : IAlcanceLista
+{
+    protected AlcanceListaValidator()
+    {
+        RuleFor(x => x).Must(x => x.AplicaATodos || (x.CategoriaIds?.Count ?? 0) + (x.ProveedorIds?.Count ?? 0) + (x.ProductoIds?.Count ?? 0) > 0)
+            .WithName("Alcance").WithMessage("Elegí al menos una categoría, un proveedor o un artículo, o aplicá la lista a todos los artículos.");
+        RuleFor(x => x).Must(x => (x.CategoriaIds?.Count ?? 0) + (x.ProveedorIds?.Count ?? 0) + (x.ProductoIds?.Count ?? 0) <= ListaPrecios.AlcanceMaximo)
+            .WithName("Alcance").WithMessage($"Una lista admite hasta {ListaPrecios.AlcanceMaximo} categorías, proveedores y artículos elegidos.");
+    }
 }
 
 // ---------- Listado ----------
@@ -58,18 +133,22 @@ public sealed class ObtenerListasPreciosQueryHandler(IApplicationDbContext db, I
             .GroupBy(c => c.ListaPreciosId!.Value)
             .Select(g => new { g.Key, Cantidad = g.Count() })
             .ToDictionaryAsync(x => x.Key, x => x.Cantidad, ct);
-        return listas.Select(l => new ListaPreciosDto(l.Id, l.Nombre, conPorcentaje ? l.PorcentajeGanancia : null, l.EstaActivo,
-            clientes.GetValueOrDefault(l.Id))).ToList();
+        return await ReglasLista.ToDtosAsync(db, listas, conPorcentaje, clientes, ct);
     }
 }
 
 // ---------- Alta y edición ----------
 
-public sealed record CrearListaPreciosCommand(string Nombre, decimal PorcentajeGanancia) : IRequest<ListaPreciosDto>;
+/// <param name="AplicaATodos">True (lo de siempre): todos los artículos. False: solo las categorías, proveedores y artículos elegidos.</param>
+public sealed record CrearListaPreciosCommand(string Nombre, decimal PorcentajeGanancia, bool AplicaATodos = true,
+    IReadOnlyList<Guid>? CategoriaIds = null, IReadOnlyList<Guid>? ProveedorIds = null, IReadOnlyList<Guid>? ProductoIds = null)
+    : IRequest<ListaPreciosDto>, IAlcanceLista;
 
-public sealed record ActualizarListaPreciosCommand(Guid Id, string Nombre, decimal PorcentajeGanancia) : IRequest<ListaPreciosDto>;
+public sealed record ActualizarListaPreciosCommand(Guid Id, string Nombre, decimal PorcentajeGanancia, bool AplicaATodos = true,
+    IReadOnlyList<Guid>? CategoriaIds = null, IReadOnlyList<Guid>? ProveedorIds = null, IReadOnlyList<Guid>? ProductoIds = null)
+    : IRequest<ListaPreciosDto>, IAlcanceLista;
 
-public sealed class CrearListaPreciosCommandValidator : AbstractValidator<CrearListaPreciosCommand>
+public sealed class CrearListaPreciosCommandValidator : AlcanceListaValidator<CrearListaPreciosCommand>
 {
     public CrearListaPreciosCommandValidator()
     {
@@ -78,7 +157,7 @@ public sealed class CrearListaPreciosCommandValidator : AbstractValidator<CrearL
     }
 }
 
-public sealed class ActualizarListaPreciosCommandValidator : AbstractValidator<ActualizarListaPreciosCommand>
+public sealed class ActualizarListaPreciosCommandValidator : AlcanceListaValidator<ActualizarListaPreciosCommand>
 {
     public ActualizarListaPreciosCommandValidator()
     {
@@ -98,13 +177,15 @@ public sealed class CrearListaPreciosCommandHandler(IApplicationDbContext db, Re
         if (await db.ListasPrecios.CountAsync(ct) >= ListasMaximas)
             throw new Domain.Common.DomainException($"Se pueden tener hasta {ListasMaximas} listas de precios.");
         await ReglasLista.ExigirNombreLibreAsync(db, r.Nombre, null, ct);
+        await ReglasLista.ExigirAlcanceValidoAsync(db, r, ct);
 
         var lista = ListaPrecios.Crear(r.Nombre, r.PorcentajeGanancia);
+        lista.FijarAlcance(r.AplicaATodos, r.CategoriaIds, r.ProveedorIds, r.ProductoIds);
         db.ListasPrecios.Add(lista);
         auditoria.Registrar(AccionesAuditoria.ListaPreciosCreada, nameof(ListaPrecios), lista.Id,
-            $"Lista '{lista.Nombre}': costo + {RegistradorAuditoria.Cantidad(lista.PorcentajeGanancia)} %.");
+            $"Lista '{lista.Nombre}': costo + {RegistradorAuditoria.Cantidad(lista.PorcentajeGanancia)} %, para {ReglasLista.DescribirAlcance(lista)}.");
         await db.SaveChangesAsync(ct);
-        return new ListaPreciosDto(lista.Id, lista.Nombre, lista.PorcentajeGanancia, lista.EstaActivo, 0);
+        return await ReglasLista.ToDtoAsync(db, lista, conPorcentaje: true, ct);
     }
 }
 
@@ -116,10 +197,17 @@ public sealed class ActualizarListaPreciosCommandHandler(IApplicationDbContext d
         var lista = await db.ListasPrecios.SingleOrDefaultAsync(l => l.Id == r.Id, ct)
             ?? throw new NotFoundException(nameof(ListaPrecios), r.Id);
         await ReglasLista.ExigirNombreLibreAsync(db, r.Nombre, lista.Id, ct);
+        await ReglasLista.ExigirAlcanceValidoAsync(db, r, ct);
 
-        var antes = $"'{lista.Nombre}' costo + {RegistradorAuditoria.Cantidad(lista.PorcentajeGanancia)} %";
+        string Describir() => $"'{lista.Nombre}' costo + {RegistradorAuditoria.Cantidad(lista.PorcentajeGanancia)} %, para {ReglasLista.DescribirAlcance(lista)}";
+        var alcanceAntes = lista.Alcance.Select(a => (a.Tipo, a.ReferenciaId)).ToHashSet();
+        var antes = Describir();
         lista.Actualizar(r.Nombre, r.PorcentajeGanancia);
-        var ahora = $"'{lista.Nombre}' costo + {RegistradorAuditoria.Cantidad(lista.PorcentajeGanancia)} %";
+        lista.FijarAlcance(r.AplicaATodos, r.CategoriaIds, r.ProveedorIds, r.ProductoIds);
+        var ahora = Describir();
+        // Mismas cantidades pero otros elegidos: también queda registrado
+        if (antes == ahora && !alcanceAntes.SetEquals(lista.Alcance.Select(a => (a.Tipo, a.ReferenciaId))))
+            ahora += " (cambiaron los elegidos)";
         if (antes != ahora)
             auditoria.Registrar(AccionesAuditoria.ListaPreciosModificada, nameof(ListaPrecios), lista.Id, $"Antes: {antes}. Ahora: {ahora}.");
         await db.SaveChangesAsync(ct);
@@ -162,9 +250,11 @@ public sealed class CambiarEstadoListaPreciosCommandHandler(IApplicationDbContex
 
 // ---------- Vista previa de un porcentaje ----------
 
-public sealed record VistaPreviaListaQuery(decimal PorcentajeGanancia) : IRequest<VistaPreviaListaDto>;
+public sealed record VistaPreviaListaQuery(decimal PorcentajeGanancia, bool AplicaATodos = true,
+    IReadOnlyList<Guid>? CategoriaIds = null, IReadOnlyList<Guid>? ProveedorIds = null, IReadOnlyList<Guid>? ProductoIds = null)
+    : IRequest<VistaPreviaListaDto>, IAlcanceLista;
 
-public sealed class VistaPreviaListaQueryValidator : AbstractValidator<VistaPreviaListaQuery>
+public sealed class VistaPreviaListaQueryValidator : AlcanceListaValidator<VistaPreviaListaQuery>
 {
     public VistaPreviaListaQueryValidator() =>
         RuleFor(x => x.PorcentajeGanancia).InclusiveBetween(0, ListaPrecios.PorcentajeMaximo).PrecisionScale(7, 2, true);
@@ -176,9 +266,16 @@ public sealed class VistaPreviaListaQueryHandler(IApplicationDbContext db) : IRe
 
     public async Task<VistaPreviaListaDto> Handle(VistaPreviaListaQuery q, CancellationToken ct)
     {
-        var productos = await db.Productos.AsNoTracking().Where(p => p.EstaActivo)
-            .Select(p => new { p.Id, p.Nombre, Costo = p.PrecioCompra.Monto, Precio = p.PrecioVenta.Monto, p.PorcentajeGanancia })
+        var cats = q.CategoriaIds ?? [];
+        var provs = q.ProveedorIds ?? [];
+        var prods = q.ProductoIds ?? [];
+        var activos = await db.Productos.AsNoTracking().Where(p => p.EstaActivo)
+            .Select(p => new { p.Id, p.Nombre, p.CategoriaId, p.ProveedorId, Costo = p.PrecioCompra.Monto, Precio = p.PrecioVenta.Monto, p.PorcentajeGanancia })
             .ToListAsync(ct);
+        // Misma regla que ListaPrecios.Incluye, sobre una lista todavía no guardada
+        var productos = q.AplicaATodos
+            ? activos
+            : activos.Where(p => cats.Contains(p.CategoriaId) || provs.Contains(p.ProveedorId) || prods.Contains(p.Id)).ToList();
 
         var conCosto = productos.Where(p => p.Costo > 0)
             .Select(p => new ArticuloVistaListaDto(p.Id, p.Nombre, p.Precio,
@@ -194,7 +291,8 @@ public sealed class VistaPreviaListaQueryHandler(IApplicationDbContext db) : IRe
             conCosto.Count(a => a.PrecioLista == a.PrecioPropio),
             productos.Count - conCosto.Count,
             bajan.OrderByDescending(a => a.PrecioPropio == 0 ? 0 : (a.PrecioPropio - a.PrecioLista) / a.PrecioPropio)
-                .ThenBy(a => a.Nombre).Take(Ejemplos).ToList());
+                .ThenBy(a => a.Nombre).Take(Ejemplos).ToList(),
+            activos.Count - productos.Count);
     }
 }
 
