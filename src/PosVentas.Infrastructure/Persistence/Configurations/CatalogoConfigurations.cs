@@ -120,5 +120,15 @@ internal sealed class ListaPreciosConfiguration : IEntityTypeConfiguration<Lista
 
         // Nombre único dentro de cada comercio
         builder.HasIndex(l => new { l.TenantId, l.Nombre }).IsUnique();
+
+        // Alcance: viene siempre con la lista (el precio de cada artículo depende de él)
+        builder.OwnsMany(l => l.Alcance, a =>
+        {
+            a.ToTable("ListasPreciosAlcance");
+            a.WithOwner().HasForeignKey("ListaPreciosId");
+            a.Property(x => x.Tipo).HasConversion<int>();
+            a.HasKey("ListaPreciosId", nameof(AlcanceListaPrecios.Tipo), nameof(AlcanceListaPrecios.ReferenciaId));
+        });
+        builder.Navigation(l => l.Alcance).HasField("_alcance").UsePropertyAccessMode(PropertyAccessMode.Field);
     }
 }

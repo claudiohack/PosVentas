@@ -20,6 +20,7 @@ namespace PosVentas.Application.Features.Ventas;
 /// Con TipoComprobante Factura A/B/C (o EsFacturaAfip = true) además se pide el CAE a ARCA.
 /// Lista de precios: <paramref name="ListaPreciosId"/> null = la del cliente (o precios propios si no tiene);
 /// <see cref="Guid.Empty"/> = precios propios de cada artículo. Otra lista que la del cliente exige "ventas.elegir-lista".
+/// Con <paramref name="PedidoId"/> la venta confirma ese pedido (pendiente, mismo cliente) en la misma transacción.
 /// </summary>
 public sealed record RegistrarVentaCommand(
     Guid CajaSesionId,
@@ -28,7 +29,8 @@ public sealed record RegistrarVentaCommand(
     IReadOnlyList<ItemVentaRequest> Items,
     IReadOnlyList<PagoRequest> Pagos,
     bool? EsFacturaAfip = null,
-    Guid? ListaPreciosId = null) : IRequest<VentaDto>
+    Guid? ListaPreciosId = null,
+    Guid? PedidoId = null) : IRequest<VentaDto>
 {
     public bool RequiereFactura => TipoComprobante != TipoComprobante.Ticket;
 }
@@ -156,6 +158,16 @@ public sealed class RegistrarVentaCommandHandler(
             await ReglasPlan.ExigirModuloAsync(suscripcion, ModulosPlan.Facturacion, "la facturación electrónica", cancellationToken);
             comercio = await db.Comercios.SingleAsync(c => c.Id == tenant.TenantId, cancellationToken);
             emisor.ValidarDatosFiscales(comercio, cliente, venta.TipoComprobante, venta.TotalGeneral);
+        }
+
+        // Confirmación de un pedido: queda enlazado a esta venta (RowVersion: dos confirmaciones a la vez → 409).
+        if (request.PedidoId is { } pedidoId)
+        {
+            if (!usuarioActual.TienePermiso(Permisos.PedidosGestionar))
+                throw new AccesoDenegadoException("Para confirmar pedidos hace falta el permiso \"Gestionar pedidos\".");
+            var pedido = await db.Pedidos.SingleOrDefaultAsync(p => p.Id == pedidoId, cancellationToken)
+                ?? throw new NotFoundException(nameof(Pedido), pedidoId);
+            pedido.Confirmar(venta.Id, cliente.Id, venta.FechaUtc);
         }
 
         sesion.RegistrarCobro(venta);

@@ -138,3 +138,19 @@ public enum OrigenPagoSuscripcion
     /// <summary>Débito automático de Mercado Pago.</summary>
     MercadoPago = 2
 }
+
+/// <summary>Ciclo de un pedido: se toma (pendiente), se confirma (pasa a ser una venta) o se cancela.</summary>
+public enum EstadoPedido
+{
+    Pendiente = 1,
+    Confirmado = 2,
+    Cancelado = 3
+}
+
+/// <summary>Qué elige un renglón del alcance de una lista de precios.</summary>
+public enum TipoAlcanceLista
+{
+    Categoria = 1,
+    Proveedor = 2,
+    Producto = 3
+}

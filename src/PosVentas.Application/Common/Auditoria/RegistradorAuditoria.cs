@@ -40,6 +40,8 @@ public static class AccionesAuditoria
     public const string VentaAnulada = "venta.anulada";
     public const string VentaConRebaja = "venta.rebaja";
 
+    public const string PedidoCancelado = "pedido.cancelado";
+
     public const string CajaAbierta = "caja.abierta";
     public const string CajaCerrada = "caja.cerrada";
 

@@ -22,7 +22,8 @@ else
     <section class="tarjeta ayuda-lista">
         <p><strong>Cómo se calcula:</strong> precio en la lista = <strong>costo + el % de la lista</strong>. El % de la lista <strong>reemplaza</strong> el margen propio del artículo, no se suma.</p>
         <p>Ejemplo: un artículo con costo $100 y margen 30 % se vende a $130. Si querés una lista un 5 % más cara para ese artículo, la lista tiene que ser de <strong>35 %</strong> (no de 5 %): $135.</p>
-        <p>Los artículos sin costo cargado se venden a su precio propio. A cada cliente le podés asignar su lista en <a href="clientes">Clientes</a>; en Vender se aplica sola.</p>
+        <p>Una lista puede valer para <strong>todos los artículos</strong> o <strong>solo para algunos</strong> (por categoría, por proveedor o artículos sueltos). Los que quedan afuera, y los que no tienen costo cargado, se venden a su precio propio.</p>
+        <p>A cada cliente le podés asignar su lista en <a href="clientes">Clientes</a>; en Vender se aplica sola.</p>
     </section>
 
     @if (mensaje is not null)
@@ -49,7 +50,7 @@ else
         {
             <table>
                 <thead>
-                    <tr><th>Lista</th><th class="num">Costo +</th><th class="num">Clientes</th><th></th></tr>
+                    <tr><th>Lista</th><th class="num">Costo +</th><th>Vale para</th><th class="num">Clientes</th><th></th></tr>
                 </thead>
                 <tbody>
                     @foreach (var l in listas)
@@ -57,6 +58,7 @@ else
                         <tr class="@(l.EstaActivo ? null : "inactivo")">
                             <td>@l.Nombre @if (!l.EstaActivo) { <span class="badge">Dada de baja</span> }</td>
                             <td class="num">@l.PorcentajeGanancia?.ToString("0.##") %</td>
+                            <td>@DescribirAlcance(l)</td>
                             <td class="num">@l.Clientes</td>
                             <td class="acciones-fila">
                                 <button class="btn-secundario" @onclick="() => Abrir(l)">Editar</button>
@@ -89,8 +91,62 @@ else
                 <p class="ayuda">Un artículo con costo $100 queda a <strong>$ @((100m * (1 + p / 100m)).ToString("#,##0.00"))</strong> (más IVA).</p>
             }
 
+            <fieldset class="alcance-aumento">
+                <legend>¿Para qué artículos vale?</legend>
+                <label class="check"><input type="radio" name="alcance-lista" checked="@aplicaATodos" @onchange="() => ElegirTodos(true)" /> Todos los artículos</label>
+                <label class="check"><input type="radio" name="alcance-lista" checked="@(!aplicaATodos)" @onchange="() => ElegirTodos(false)" /> Solo algunos</label>
+
+                @if (!aplicaATodos)
+                {
+                    <p class="ayuda">Entra un artículo si es de alguna categoría o proveedor marcado, o si lo agregás suelto. Un artículo nuevo de esa categoría o proveedor entra solo.</p>
+
+                    <div class="alcance-grupo">
+                        <strong>Categorías</strong>
+                        @foreach (var c in categorias.Where(c => c.EstaActivo || categoriaIds.Contains(c.Id)))
+                        {
+                            <label class="check"><input type="checkbox" checked="@categoriaIds.Contains(c.Id)" @onchange="e => Alternar(categoriaIds, c.Id, e)" /> @c.Nombre</label>
+                        }
+                    </div>
+
+                    <div class="alcance-grupo">
+                        <strong>Proveedores</strong>
+                        @foreach (var pr in proveedores)
+                        {
+                            <label class="check"><input type="checkbox" checked="@proveedorIds.Contains(pr.Id)" @onchange="e => Alternar(proveedorIds, pr.Id, e)" /> @pr.RazonSocial</label>
+                        }
+                    </div>
+
+                    <div class="alcance-grupo">
+                        <strong>Artículos sueltos</strong>
+                        @if (articulos.Count > 0)
+                        {
+                            <ul class="chips">
+                                @foreach (var a in articulos.Values.OrderBy(a => a.Nombre))
+                                {
+                                    <li>@a.Nombre <small>(@a.Sku)</small> <button type="button" class="btn-link" aria-label="Quitar @a.Nombre" @onclick="() => QuitarArticulo(a.Id)">×</button></li>
+                                }
+                            </ul>
+                        }
+                        <input type="search" placeholder="Buscar por nombre, código o SKU…" @bind="busqueda" @bind:event="oninput" @bind:after="ProgramarBusqueda" aria-label="Buscar artículo para agregar" />
+                        @if (resultados.Count > 0)
+                        {
+                            <ul class="resultados-busqueda">
+                                @foreach (var r in resultados.Where(r => !articulos.ContainsKey(r.Id)).Take(8))
+                                {
+                                    <li><button type="button" class="btn-link" @onclick="() => AgregarArticulo(r)">+ @r.Nombre <small>(@r.Sku)</small></button></li>
+                                }
+                            </ul>
+                        }
+                    </div>
+                }
+            </fieldset>
+
             @if (previa is not null && previa.PorcentajeGanancia == porcentaje)
             {
+                @if (!aplicaATodos)
+                {
+                    <p class="ayuda" role="status"><strong>@(previa.ConCosto + previa.SinCosto)</strong> @(previa.ConCosto + previa.SinCosto == 1 ? "artículo entra" : "artículos entran") en la lista; @previa.FueraDeLista @(previa.FueraDeLista == 1 ? "queda" : "quedan") afuera, a su precio propio.</p>
+                }
                 @if (previa.Bajan > 0)
                 {
                     <p class="advertencia" role="status">
@@ -130,7 +186,7 @@ else
             }
             <div class="acciones">
                 <button type="button" class="btn-secundario" @onclick="Cerrar" disabled="@procesando">Cancelar</button>
-                <button type="submit" class="btn-primario" disabled="@(procesando || string.IsNullOrWhiteSpace(nombre) || porcentaje is null)">Guardar</button>
+                <button type="submit" class="btn-primario" disabled="@(procesando || string.IsNullOrWhiteSpace(nombre) || porcentaje is null || !AlcanceCompleto)">Guardar</button>
             </div>
         </form>
     </div>
@@ -151,6 +207,34 @@ else
     private string? errorModal;
     private CancellationTokenSource? demora;
 
+    private List<CategoriaDto> categorias = [];
+    private List<ProveedorOpcionDto> proveedores = [];
+    private bool aplicaATodos = true;
+    private HashSet<Guid> categoriaIds = [];
+    private HashSet<Guid> proveedorIds = [];
+    private Dictionary<Guid, ArticuloAlcanceDto> articulos = [];
+    private string? busqueda;
+    private List<ProductoDto> resultados = [];
+    private CancellationTokenSource? demoraBusqueda;
+
+    private bool AlcanceCompleto => aplicaATodos || categoriaIds.Count + proveedorIds.Count + articulos.Count > 0;
+
+    private AlcanceListaFormulario Alcance() =>
+        new(aplicaATodos, aplicaATodos ? [] : categoriaIds.ToList(), aplicaATodos ? [] : proveedorIds.ToList(), aplicaATodos ? [] : articulos.Keys.ToList());
+
+    private string DescribirAlcance(ListaPreciosDto l)
+    {
+        if (l.AplicaATodos) return "Todos los artículos";
+        var partes = new List<string>();
+        foreach (var id in l.CategoriaIds ?? [])
+            partes.Add(categorias.FirstOrDefault(c => c.Id == id)?.Nombre ?? "categoría");
+        foreach (var id in l.ProveedorIds ?? [])
+            partes.Add(proveedores.FirstOrDefault(p => p.Id == id)?.RazonSocial ?? "proveedor");
+        var sueltos = l.Productos?.Count ?? 0;
+        if (sueltos > 0) partes.Add($"{sueltos} {(sueltos == 1 ? "artículo suelto" : "artículos sueltos")}");
+        return partes.Count == 0 ? "—" : string.Join(", ", partes);
+    }
+
     protected override async Task OnInitializedAsync()
     {
         if (!Sesion.EstaAutenticado)
@@ -159,7 +243,14 @@ else
             return;
         }
         if (Sesion.Tiene(Permisos.ProductosGestionar))
+        {
+            await EjecutarAsync(async () =>
+            {
+                categorias = await Api.ObtenerCategoriasAsync(incluirInactivas: true);
+                proveedores = await Api.ObtenerProveedoresParaProductosAsync();
+            });
             await CargarAsync();
+        }
     }
 
     private async Task CargarAsync() =>
@@ -171,6 +262,12 @@ else
         editada = lista;
         nombre = lista?.Nombre;
         porcentaje = lista?.PorcentajeGanancia;
+        aplicaATodos = lista?.AplicaATodos ?? true;
+        categoriaIds = [.. lista?.CategoriaIds ?? []];
+        proveedorIds = [.. lista?.ProveedorIds ?? []];
+        articulos = (lista?.Productos ?? []).ToDictionary(a => a.Id);
+        busqueda = null;
+        resultados = [];
         previa = null;
         errorModal = null;
         editando = true;
@@ -181,19 +278,75 @@ else
     {
         if (procesando) return;
         demora?.Cancel();
+        demoraBusqueda?.Cancel();
         editando = false;
+    }
+
+    private void ElegirTodos(bool todos)
+    {
+        aplicaATodos = todos;
+        ProgramarVistaPrevia();
+    }
+
+    private void Alternar(HashSet<Guid> conjunto, Guid id, ChangeEventArgs e)
+    {
+        if (e.Value is true) conjunto.Add(id); else conjunto.Remove(id);
+        ProgramarVistaPrevia();
+    }
+
+    private void AgregarArticulo(ProductoDto p)
+    {
+        articulos[p.Id] = new ArticuloAlcanceDto(p.Id, p.Nombre, p.Sku);
+        busqueda = null;
+        resultados = [];
+        ProgramarVistaPrevia();
+    }
+
+    private void QuitarArticulo(Guid id)
+    {
+        articulos.Remove(id);
+        ProgramarVistaPrevia();
+    }
+
+    /// <summary>La búsqueda de artículos se pide un momento después de dejar de escribir.</summary>
+    private async void ProgramarBusqueda()
+    {
+        demoraBusqueda?.Cancel();
+        if (string.IsNullOrWhiteSpace(busqueda) || busqueda.Trim().Length < 2)
+        {
+            resultados = [];
+            return;
+        }
+        var cts = demoraBusqueda = new CancellationTokenSource();
+        try
+        {
+            await Task.Delay(300, cts.Token);
+            var encontrados = await Api.ObtenerProductosAsync(busqueda.Trim(), cts.Token);
+            if (!cts.IsCancellationRequested)
+            {
+                resultados = encontrados;
+                StateHasChanged();
+            }
+        }
+        catch (OperationCanceledException) { }
+        catch (ApiException) { }
+        catch (HttpRequestException) { }
     }
 
     /// <summary>La vista previa se pide un momento después de dejar de escribir.</summary>
     private async void ProgramarVistaPrevia()
     {
         demora?.Cancel();
-        if (porcentaje is not { } p || p < 0) return;
+        if (porcentaje is not { } p || p < 0 || !AlcanceCompleto)
+        {
+            previa = null;
+            return;
+        }
         var cts = demora = new CancellationTokenSource();
         try
         {
             await Task.Delay(400, cts.Token);
-            var resultado = await Api.VistaPreviaListaAsync(p, cts.Token);
+            var resultado = await Api.VistaPreviaListaAsync(p, Alcance(), cts.Token);
             if (!cts.IsCancellationRequested)
             {
                 previa = resultado;
@@ -207,14 +360,14 @@ else
 
     private async Task GuardarAsync()
     {
-        if (string.IsNullOrWhiteSpace(nombre) || porcentaje is not { } p) return;
+        if (string.IsNullOrWhiteSpace(nombre) || porcentaje is not { } p || !AlcanceCompleto) return;
         errorModal = null;
         procesando = true;
         try
         {
             var guardada = editada is null
-                ? await Api.CrearListaPreciosAsync(nombre, p)
-                : await Api.ActualizarListaPreciosAsync(editada.Id, nombre, p);
+                ? await Api.CrearListaPreciosAsync(nombre, p, Alcance())
+                : await Api.ActualizarListaPreciosAsync(editada.Id, nombre, p, Alcance());
             procesando = false;
             editando = false;
             mensaje = $"Lista '{guardada.Nombre}' guardada.";

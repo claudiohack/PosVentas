@@ -1,0 +1,338 @@
+@page "/pedidos/nuevo"
+@page "/pedidos/{Id:guid}"
+@inject PosVentasApi Api
+@inject SesionService Sesion
+@inject NavigationManager Navegacion
+
+<PageTitle>@(Id is null ? "Nuevo pedido" : $"Pedido {pedido?.Numero}") · PosVentas</PageTitle>
+
+<p><a href="pedidos">← Pedidos</a></p>
+
+@if (error is not null)
+{
+    <p class="error" role="alert">@error</p>
+}
+@if (mensaje is not null)
+{
+    <p class="ok" role="status">@mensaje</p>
+}
+
+@if (cargando)
+{
+    <p>Cargando…</p>
+}
+else if (pedido is not null && pedido.Estado != EstadoPedido.Pendiente)
+{
+    @* Confirmado o cancelado: solo lectura *@
+    <section class="tarjeta">
+        <h1>Pedido @pedido.Numero <span class="badge @Pedidos.Clase(pedido.Estado)">@Pedidos.Texto(pedido.Estado)</span></h1>
+        <p>
+            <strong>@pedido.Cliente</strong> · tomado el @pedido.FechaUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm") por @pedido.TomadoPor
+            @if (pedido.FechaEntrega is { } fe)
+            {
+                <span> · entrega @fe.ToString("dd/MM/yyyy")</span>
+            }
+        </p>
+        @if (pedido.Observaciones is not null)
+        {
+            <p>Observaciones: @pedido.Observaciones</p>
+        }
+        @if (pedido.Estado == EstadoPedido.Confirmado)
+        {
+            <p>
+                Confirmado el @pedido.ConfirmadoUtc?.ToLocalTime().ToString("dd/MM/yyyy HH:mm").
+                <a class="btn-primario ancho-auto" href="pedidos/@pedido.Id/nota-entrega">Nota de entrega</a>
+                @if (Sesion.Tiene(Permisos.VentasConsultar) && pedido.VentaId is { } ventaId)
+                {
+                    <a class="btn-secundario" href="comprobante/@ventaId">Ver la venta</a>
+                }
+            </p>
+        }
+        else
+        {
+            <p>Cancelado el @pedido.CanceladoUtc?.ToLocalTime().ToString("dd/MM/yyyy HH:mm")@(pedido.MotivoCancelacion is null ? "." : $": {pedido.MotivoCancelacion}")</p>
+        }
+        <table>
+            <thead><tr><th>Artículo</th><th class="num">Cantidad pedida</th></tr></thead>
+            <tbody>
+                @foreach (var i in pedido.Items)
+                {
+                    <tr><td>@i.NombreProducto</td><td class="num">@i.Cantidad.ToString("0.###")</td></tr>
+                }
+            </tbody>
+        </table>
+    </section>
+}
+else
+{
+    <section class="tarjeta">
+        <h1>@(pedido is null ? "Nuevo pedido" : $"Pedido {pedido.Numero}")</h1>
+
+        <div class="fila-form">
+            <label>
+                Cliente
+                <select @bind="clienteId" @bind:after="AlCambiarClienteAsync" disabled="@procesando">
+                    <option value="@Guid.Empty">Elegí el cliente…</option>
+                    @foreach (var c in clientes)
+                    {
+                        <option value="@c.Id">@c.RazonSocial @(c.Documento is null ? null : $"· {c.Documento}")</option>
+                    }
+                </select>
+            </label>
+            <label>Entrega (opcional) <input type="date" @bind="fechaEntrega" disabled="@procesando" /></label>
+        </div>
+        @if (NombreLista is not null)
+        {
+            <p class="ayuda">Este cliente compra con la lista <strong>@NombreLista</strong>.</p>
+        }
+
+        <CampoBusqueda @ref="campoBusqueda" @bind-Valor="buscar" OnBuscar="BuscarAsync" Placeholder="Agregar artículo: nombre, SKU o código" Etiqueta="Buscar artículos" />
+        @if (resultados.Count > 0)
+        {
+            <ul class="resultados">
+                @foreach (var p in resultados)
+                {
+                    <li>
+                        <span>@p.Nombre <small>(@p.Sku · stock @p.StockActual.ToString("0.###"))</small></span>
+                        <button class="btn-agregar" @onclick="() => AgregarAsync(p)">+ Agregar</button>
+                    </li>
+                }
+            </ul>
+        }
+
+        <table class="carrito">
+            <thead>
+                <tr><th>Artículo</th><th class="num">Cantidad</th><th class="num">Precio hoy</th><th class="num">Total estimado</th><th></th></tr>
+            </thead>
+            <tbody>
+                @if (renglones.Count == 0)
+                {
+                    <tr><td colspan="5">Todavía no agregaste artículos.</td></tr>
+                }
+                @foreach (var r in renglones)
+                {
+                    <tr>
+                        <td>
+                            @r.Nombre
+                            @if (r.SinStockSuficiente)
+                            {
+                                <br /><small class="faltante">Hoy hay @r.Stock.ToString("0.###"): al confirmar va a faltar</small>
+                            }
+                        </td>
+                        <td class="num"><input class="cantidad" type="number" min="0.001" step="0.001" @bind="r.Cantidad" @bind:event="oninput" aria-label="Cantidad de @r.Nombre" /></td>
+                        <td class="num">@Pesos(r.Precio) + IVA</td>
+                        <td class="num">@Pesos(r.TotalEstimado)</td>
+                        <td><button class="btn-secundario" @onclick="() => renglones.Remove(r)" aria-label="Quitar @r.Nombre">✕</button></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        <p class="ayuda">Total estimado con IVA: <strong>@Pesos(renglones.Sum(r => r.TotalEstimado))</strong>. El precio final es el del momento de confirmar.</p>
+
+        <label>Observaciones <textarea @bind="observaciones" maxlength="500" rows="2" disabled="@procesando" placeholder="Ej.: entregar por la tarde, dejar en el depósito"></textarea></label>
+
+        <div class="acciones">
+            <button class="btn-primario ancho-auto" @onclick="GuardarAsync" disabled="@(!PuedeGuardar || procesando)">
+                @(procesando ? "Guardando…" : pedido is null ? "Guardar pedido" : "Guardar cambios")
+            </button>
+            @if (pedido is not null)
+            {
+                @if (Sesion.Tiene(Permisos.VentasRegistrar))
+                {
+                    <button class="btn-secundario" @onclick="ConfirmarAsync" disabled="@(!PuedeGuardar || procesando)"
+                            title="Guarda los cambios y lo abre en Vender para cobrarlo">Confirmar en Vender</button>
+                }
+                <button class="btn-peligro" @onclick="() => cancelando = true" disabled="@procesando">Cancelar pedido</button>
+            }
+        </div>
+
+        @if (cancelando)
+        {
+            <form class="fila-form" @onsubmit="CancelarAsync">
+                <label>Motivo (opcional) <input @bind="motivo" maxlength="500" /></label>
+                <button type="submit" class="btn-peligro" disabled="@procesando">Cancelar el pedido</button>
+                <button type="button" class="btn-link" @onclick="() => cancelando = false">No</button>
+            </form>
+        }
+    </section>
+}
+
+@code {
+    [Parameter] public Guid? Id { get; set; }
+
+    private PedidoDto? pedido;
+    private List<ClienteDto> clientes = [];
+    private List<ListaPreciosDto> listas = [];
+    private Guid clienteId;
+    private DateOnly? fechaEntrega;
+    private string? observaciones;
+    private readonly List<RenglonPedido> renglones = [];
+    private string? buscar;
+    private List<ProductoDto> resultados = [];
+    private CampoBusqueda? campoBusqueda;
+    private bool cargando = true;
+    private bool procesando;
+    private bool cancelando;
+    private string? motivo;
+    private string? error;
+    private string? mensaje;
+
+    private bool PuedeGuardar => clienteId != Guid.Empty && renglones.Count > 0 && renglones.All(r => r.Cantidad > 0);
+    private Guid? ListaCliente => clientes.FirstOrDefault(c => c.Id == clienteId)?.ListaPreciosId;
+    private string? NombreLista => ListaCliente is { } l ? listas.FirstOrDefault(x => x.Id == l)?.Nombre : null;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!Sesion.EstaAutenticado)
+        {
+            Navegacion.NavigateTo("/");
+            return;
+        }
+        cargando = true;
+        await EjecutarAsync(async () =>
+        {
+            clientes = (await Api.ObtenerClientesAsync()).Where(c => !c.EsConsumidorFinal).ToList();
+            if (Sesion.Tiene(Permisos.ProductosConsultar))
+                listas = await Api.ObtenerListasPreciosAsync();
+            if (Id is { } id)
+                Cargar(await Api.ObtenerPedidoAsync(id));
+        });
+        cargando = false;
+    }
+
+    private void Cargar(PedidoDto p)
+    {
+        pedido = p;
+        clienteId = p.ClienteId;
+        fechaEntrega = p.FechaEntrega;
+        observaciones = p.Observaciones;
+        renglones.Clear();
+        renglones.AddRange(p.Items.Select(i => new RenglonPedido(i.ProductoId, i.NombreProducto, i.Cantidad, i.PrecioEstimado, i.PorcentajeIva, i.StockActual, i.VenderSinStock)));
+    }
+
+    private async Task BuscarAsync()
+    {
+        if (string.IsNullOrWhiteSpace(buscar))
+        {
+            resultados = [];
+            return;
+        }
+        await EjecutarAsync(async () => resultados = (await Api.ObtenerProductosAsync(buscar)).Take(10).ToList());
+    }
+
+    private async Task AgregarAsync(ProductoDto p)
+    {
+        var existente = renglones.FirstOrDefault(r => r.ProductoId == p.Id);
+        if (existente is not null)
+            existente.Cantidad += 1;
+        else
+            renglones.Add(new RenglonPedido(p.Id, p.Nombre, 1, await PrecioAsync(p), p.PorcentajeIva, p.StockActual, p.VenderSinStock));
+        campoBusqueda?.CancelarPendiente();
+        buscar = null;
+        resultados = [];
+        if (campoBusqueda is not null)
+            await campoBusqueda.EnfocarAsync();
+    }
+
+    /// <summary>Precio de hoy con la lista del cliente (lo calcula la API) o el propio del artículo.</summary>
+    private async Task<decimal> PrecioAsync(ProductoDto p)
+    {
+        if (ListaCliente is not { } lista || !Sesion.Tiene(Permisos.VentasRegistrar))
+            return p.PrecioVenta;
+        try
+        {
+            return (await Api.ObtenerPreciosEnListaAsync(lista, [p.Id])).FirstOrDefault()?.PrecioVenta ?? p.PrecioVenta;
+        }
+        catch (ApiException)
+        {
+            return p.PrecioVenta;
+        }
+    }
+
+    /// <summary>Con otro cliente cambian los precios estimados: se recalculan guardando (si ya existe) o al confirmar.</summary>
+    private async Task AlCambiarClienteAsync()
+    {
+        if (renglones.Count == 0 || ListaCliente is not { } lista || !Sesion.Tiene(Permisos.VentasRegistrar))
+            return;
+        await EjecutarAsync(async () =>
+        {
+            var precios = (await Api.ObtenerPreciosEnListaAsync(lista, renglones.Select(r => r.ProductoId).ToList()))
+                .ToDictionary(p => p.ProductoId, p => p.PrecioVenta);
+            foreach (var r in renglones)
+                if (precios.TryGetValue(r.ProductoId, out var precio))
+                    r.Precio = precio;
+        });
+    }
+
+    private PedidoRequest Request() => new(clienteId,
+        renglones.Select(r => new ItemPedidoRequest(r.ProductoId, r.Cantidad)).ToList(),
+        string.IsNullOrWhiteSpace(observaciones) ? null : observaciones, fechaEntrega);
+
+    private async Task<bool> GuardarInternoAsync()
+    {
+        var ok = false;
+        await EjecutarAsync(async () =>
+        {
+            var guardado = pedido is null
+                ? await Api.CrearPedidoAsync(Request())
+                : await Api.ActualizarPedidoAsync(pedido.Id, Request());
+            Cargar(guardado);
+            ok = true;
+        });
+        return ok;
+    }
+
+    private async Task GuardarAsync()
+    {
+        mensaje = null;
+        var nuevo = pedido is null;
+        if (await GuardarInternoAsync())
+        {
+            mensaje = $"Pedido {pedido!.Numero} guardado.";
+            if (nuevo)
+                Navegacion.NavigateTo($"pedidos/{pedido.Id}", replace: true);
+        }
+    }
+
+    private async Task ConfirmarAsync()
+    {
+        if (await GuardarInternoAsync())
+            Navegacion.NavigateTo($"pos?pedido={pedido!.Id}");
+    }
+
+    private async Task CancelarAsync()
+    {
+        if (pedido is null) return;
+        await EjecutarAsync(async () =>
+        {
+            Cargar(await Api.CancelarPedidoAsync(pedido.Id, motivo));
+            cancelando = false;
+            mensaje = $"Pedido {pedido.Numero} cancelado.";
+        });
+    }
+
+    private async Task EjecutarAsync(Func<Task> accion)
+    {
+        error = null;
+        procesando = true;
+        try
+        {
+            await accion();
+        }
+        catch (ApiException ex)
+        {
+            error = ex.Message;
+            if (!Sesion.EstaAutenticado) Navegacion.NavigateTo("/");
+        }
+        catch (HttpRequestException)
+        {
+            error = "No se pudo conectar con el servidor.";
+        }
+        finally
+        {
+            procesando = false;
+        }
+    }
+
+    private static string Pesos(decimal valor) => valor.ToString("$ #,##0.00");
+}

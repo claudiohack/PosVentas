@@ -180,6 +180,9 @@ public sealed class PosVentasApi(HttpClient http, SesionService sesion)
         EnviarAsync<List<ProveedorOpcionDto>>(HttpMethod.Get, "api/productos/proveedores", null, ct);
 
     /// <summary>Favoritos activos para la grilla de acceso rápido del mostrador.</summary>
+    public Task<ProductoDto> ObtenerProductoAsync(Guid id, CancellationToken ct = default) =>
+        EnviarAsync<ProductoDto>(HttpMethod.Get, $"api/productos/{id}", null, ct);
+
     public Task<List<ProductoDto>> ObtenerProductosFavoritosAsync(CancellationToken ct = default) =>
         EnviarAsync<List<ProductoDto>>(HttpMethod.Get, "api/productos/favoritos", null, ct);
 
@@ -293,23 +296,56 @@ public sealed class PosVentasApi(HttpClient http, SesionService sesion)
     public Task<VentaDto> RegistrarVentaAsync(RegistrarVentaRequest request, CancellationToken ct = default) =>
         EnviarAsync<VentaDto>(HttpMethod.Post, "api/ventas", request, ct);
 
+    // ---------- Pedidos ----------
+
+    public Task<List<PedidoResumenDto>> ObtenerPedidosAsync(EstadoPedido? estado, string? buscar, CancellationToken ct = default)
+    {
+        var query = new List<string>();
+        if (estado is { } e) query.Add($"estado={e}");
+        if (!string.IsNullOrWhiteSpace(buscar)) query.Add($"buscar={Uri.EscapeDataString(buscar)}");
+        return EnviarAsync<List<PedidoResumenDto>>(HttpMethod.Get, query.Count == 0 ? "api/pedidos" : $"api/pedidos?{string.Join('&', query)}", null, ct);
+    }
+
+    public Task<PedidoDto> ObtenerPedidoAsync(Guid id, CancellationToken ct = default) =>
+        EnviarAsync<PedidoDto>(HttpMethod.Get, $"api/pedidos/{id}", null, ct);
+
+    public Task<PedidoDto> CrearPedidoAsync(PedidoRequest request, CancellationToken ct = default) =>
+        EnviarAsync<PedidoDto>(HttpMethod.Post, "api/pedidos", request, ct);
+
+    public Task<PedidoDto> ActualizarPedidoAsync(Guid id, PedidoRequest request, CancellationToken ct = default) =>
+        EnviarAsync<PedidoDto>(HttpMethod.Put, $"api/pedidos/{id}", request, ct);
+
+    public Task<PedidoDto> CancelarPedidoAsync(Guid id, string? motivo, CancellationToken ct = default) =>
+        EnviarAsync<PedidoDto>(HttpMethod.Post, $"api/pedidos/{id}/cancelar", new { motivo }, ct);
+
+    public Task<NotaEntregaDto> ObtenerNotaEntregaAsync(Guid pedidoId, CancellationToken ct = default) =>
+        EnviarAsync<NotaEntregaDto>(HttpMethod.Get, $"api/pedidos/{pedidoId}/nota-entrega", null, ct);
+
     // ---------- Listas de precios ----------
 
     public Task<List<ListaPreciosDto>> ObtenerListasPreciosAsync(bool incluirInactivas = false, CancellationToken ct = default) =>
         EnviarAsync<List<ListaPreciosDto>>(HttpMethod.Get, $"api/listas-precios{(incluirInactivas ? "?incluirInactivas=true" : "")}", null, ct);
 
-    public Task<ListaPreciosDto> CrearListaPreciosAsync(string nombre, decimal porcentajeGanancia, CancellationToken ct = default) =>
-        EnviarAsync<ListaPreciosDto>(HttpMethod.Post, "api/listas-precios", new { nombre, porcentajeGanancia }, ct);
+    public Task<ListaPreciosDto> CrearListaPreciosAsync(string nombre, decimal porcentajeGanancia, AlcanceListaFormulario alcance, CancellationToken ct = default) =>
+        EnviarAsync<ListaPreciosDto>(HttpMethod.Post, "api/listas-precios", new
+        {
+            nombre, porcentajeGanancia, alcance.AplicaATodos, alcance.CategoriaIds, alcance.ProveedorIds, alcance.ProductoIds
+        }, ct);
 
-    public Task<ListaPreciosDto> ActualizarListaPreciosAsync(Guid id, string nombre, decimal porcentajeGanancia, CancellationToken ct = default) =>
-        EnviarAsync<ListaPreciosDto>(HttpMethod.Put, $"api/listas-precios/{id}", new { nombre, porcentajeGanancia }, ct);
+    public Task<ListaPreciosDto> ActualizarListaPreciosAsync(Guid id, string nombre, decimal porcentajeGanancia, AlcanceListaFormulario alcance, CancellationToken ct = default) =>
+        EnviarAsync<ListaPreciosDto>(HttpMethod.Put, $"api/listas-precios/{id}", new
+        {
+            nombre, porcentajeGanancia, alcance.AplicaATodos, alcance.CategoriaIds, alcance.ProveedorIds, alcance.ProductoIds
+        }, ct);
 
     public Task<ListaPreciosDto> CambiarEstadoListaPreciosAsync(Guid id, bool activa, CancellationToken ct = default) =>
         EnviarAsync<ListaPreciosDto>(HttpMethod.Patch, $"api/listas-precios/{id}/estado", new { activa }, ct);
 
-    public Task<VistaPreviaListaDto> VistaPreviaListaAsync(decimal porcentaje, CancellationToken ct = default) =>
-        EnviarAsync<VistaPreviaListaDto>(HttpMethod.Get,
-            $"api/listas-precios/vista-previa?porcentaje={porcentaje.ToString(System.Globalization.CultureInfo.InvariantCulture)}", null, ct);
+    public Task<VistaPreviaListaDto> VistaPreviaListaAsync(decimal porcentaje, AlcanceListaFormulario alcance, CancellationToken ct = default) =>
+        EnviarAsync<VistaPreviaListaDto>(HttpMethod.Post, "api/listas-precios/vista-previa", new
+        {
+            porcentajeGanancia = porcentaje, alcance.AplicaATodos, alcance.CategoriaIds, alcance.ProveedorIds, alcance.ProductoIds
+        }, ct);
 
     public Task<List<PrecioEnListaDto>> ObtenerPreciosEnListaAsync(Guid listaId, IReadOnlyList<Guid> productoIds, CancellationToken ct = default) =>
         EnviarAsync<List<PrecioEnListaDto>>(HttpMethod.Post, $"api/listas-precios/{listaId}/precios", new { productoIds }, ct);
