@@ -188,6 +188,42 @@ public sealed class MercadoPagoTests(PosVentasApiFactory factory)
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await a.Http.DeleteAsync("/api/suscripcion/mercadopago")).StatusCode);
     }
 
+    [Fact]
+    public async Task HS_Tech_recibe_un_mail_por_cada_suscripcion_nueva_pago_cobro_rechazado_y_cancelacion()
+    {
+        const string hsTech = "posventas@hstech.com.ar";
+        var nombre = $"Alertas {Guid.NewGuid():N}"[..20];
+        var a = await factory.RegistrarComercioAsync(nombre);
+        var email = $"{Guid.NewGuid():N}@testuser.com";
+        await IniciarPagoAsync(a, (await PlanAsync(a, "COMERCIO")).Id, email);
+        var pre = MercadoPago.UltimaDe(email);
+
+        MercadoPago.Autorizar(pre.Id);
+        await WebhookOkAsync(TipoSuscripcion, pre.Id);
+        var alta = await factory.Correo.EsperarQueEmpieceAsync(hsTech, $"Nueva suscripción: {nombre}");
+        Assert.Contains("$30.000", alta.Texto);
+
+        var cobro = MercadoPago.Cobrar(pre.Id);
+        await WebhookOkAsync(TipoCobro, cobro);
+        await WebhookOkAsync(TipoCobro, cobro); // el aviso repetido no manda otro mail
+        var pago = await factory.Correo.EsperarQueEmpieceAsync(hsTech, $"Pago recibido: {nombre}");
+        Assert.Contains("($30.000)", pago.Asunto);
+        Assert.Contains(cobro, pago.Texto);
+
+        await WebhookOkAsync(TipoCobro, MercadoPago.Cobrar(pre.Id, aprobado: false));
+        await factory.Correo.EsperarQueEmpieceAsync(hsTech, $"Cobro NO acreditado: {nombre}");
+
+        MercadoPago.Pausar(pre.Id);
+        await WebhookOkAsync(TipoSuscripcion, pre.Id);
+        await factory.Correo.EsperarQueEmpieceAsync(hsTech, $"Débito automático pausado: {nombre}");
+        Assert.Equal(1, factory.Correo.Para(hsTech).Count(m => m.Asunto.StartsWith($"Pago recibido: {nombre}")));
+
+        // Un aviso con firma falsa también avisa (como mucho una vez por hora)
+        using (var falsa = await WebhookAsync(TipoSuscripcion, pre.Id, secreto: "otra-clave"))
+            Assert.Equal(HttpStatusCode.Unauthorized, falsa.StatusCode);
+        await factory.Correo.EsperarQueEmpieceAsync(hsTech, "Falla en Mercado Pago: aviso con firma inválida");
+    }
+
     private const string EstadosPreaprobacionCancelada = Application.Common.Interfaces.EstadosPreaprobacion.Cancelada;
 
     // ---------- Helpers ----------

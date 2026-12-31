@@ -3,12 +3,14 @@ using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using PosVentas.Application.Common.AvisosPlataforma;
 using PosVentas.Application.Common.Exceptions;
 using PosVentas.Application.Common.Interfaces;
 using PosVentas.Application.Common.Suscripciones;
 using PosVentas.Domain.Common;
 using PosVentas.Domain.Entities;
 using PosVentas.Domain.Enums;
+using PosVentas.Domain.Fiscal;
 
 namespace PosVentas.Application.Features.Suscripciones;
 
@@ -176,7 +178,8 @@ public enum ResultadoNotificacion
 public sealed record ProcesarNotificacionMercadoPagoCommand(string Tipo, string RecursoId) : IRequest<ResultadoNotificacion>;
 
 public sealed class ProcesarNotificacionMercadoPagoCommandHandler(
-    IApplicationDbContext db, IMercadoPagoService mercadoPago, IReloj reloj, ILogger<ProcesarNotificacionMercadoPagoCommandHandler> logger)
+    IApplicationDbContext db, IMercadoPagoService mercadoPago, IReloj reloj, ColaAvisosPlataforma avisos,
+    ILogger<ProcesarNotificacionMercadoPagoCommandHandler> logger)
     : IRequestHandler<ProcesarNotificacionMercadoPagoCommand, ResultadoNotificacion>
 {
     public const string TipoSuscripcion = "subscription_preapproval";
@@ -221,12 +224,21 @@ public sealed class ProcesarNotificacionMercadoPagoCommandHandler(
                 if (plan is null)
                 {
                     logger.LogError("Mercado Pago autorizó la suscripción {Id} de un plan inexistente ({PlanId}).", id, planId);
+                    Avisar("Falla en Mercado Pago: plan inexistente",
+                        $"Mercado Pago autorizó un débito automático de un plan que no existe.\n\n" +
+                        $"Comercio: {await NombreComercioAsync(suscripcion.ComercioId, ct)}\nSuscripción de Mercado Pago: {id}\nPlan: {planId}\n\n" +
+                        "El débito NO quedó vinculado: revisalo en el panel de Mercado Pago.");
                     return ResultadoNotificacion.Ignorada;
                 }
 
                 var anterior = suscripcion.VincularDebitoAutomatico(id, plan);
                 await db.SaveChangesAsync(ct);
                 logger.LogInformation("Débito automático {Id} activo para la suscripción {SuscripcionId} (plan {Plan}).", id, suscripcion.Id, plan.Codigo);
+                var comercio = await NombreComercioAsync(suscripcion.ComercioId, ct);
+                Avisar($"Nueva suscripción: {comercio}",
+                    $"{comercio} activó el débito automático con Mercado Pago.\n\n" +
+                    $"Plan: {plan.Nombre}\nMonto mensual: {Pesos(preaprobacion.MontoMensual)}\nSuscripción de Mercado Pago: {id}" +
+                    (anterior is not null ? $"\n\nCambió de plan: se cancela el débito anterior ({anterior})." : string.Empty));
 
                 // Cambió de plan con un débito nuevo: el anterior se cancela para no cobrar dos veces.
                 if (anterior is not null)
@@ -239,6 +251,11 @@ public sealed class ProcesarNotificacionMercadoPagoCommandHandler(
                     return ResultadoNotificacion.Duplicada;
                 suscripcion.ActualizarDebitoAutomatico(nuevo);
                 await db.SaveChangesAsync(ct);
+                var nombre = await NombreComercioAsync(suscripcion.ComercioId, ct);
+                var accion = nuevo == EstadoDebitoAutomatico.Pausado ? "pausado" : "cancelado";
+                Avisar($"Débito automático {accion}: {nombre}",
+                    $"El débito automático de {nombre} quedó {accion} en Mercado Pago. No hay más cobros; " +
+                    $"el servicio sigue hasta el {Fecha(suscripcion.VenceUtc)}.\n\nSuscripción de Mercado Pago: {id}");
                 return ResultadoNotificacion.Procesada;
 
             default:
@@ -259,6 +276,18 @@ public sealed class ProcesarNotificacionMercadoPagoCommandHandler(
         if (!cobro.Aprobado)
         {
             logger.LogInformation("Cobro {Id} de Mercado Pago sin acreditar (estado {Estado}).", id, cobro.Estado);
+            // "scheduled" = programado, todavía no se intentó: no es una falla
+            if (!cobro.Estado.StartsWith("scheduled", StringComparison.OrdinalIgnoreCase))
+            {
+                var deQuien = await db.Suscripciones.AsNoTracking()
+                    .Where(s => s.PreaprobacionMercadoPagoId == cobro.PreaprobacionId).Select(s => (Guid?)s.ComercioId).SingleOrDefaultAsync(ct);
+                var nombre = deQuien is { } comercioId ? await NombreComercioAsync(comercioId, ct) : "suscripción desconocida";
+                Avisar($"Cobro NO acreditado: {nombre}",
+                    $"Mercado Pago avisó un cobro de {nombre} que no quedó aprobado.\n\n" +
+                    $"Monto: {Pesos(cobro.Monto)}\nEstado: {cobro.Estado}\nCobro: {id}\nSuscripción de Mercado Pago: {cobro.PreaprobacionId}\n\n" +
+                    "Si el estado es \"recycling\", Mercado Pago lo reintenta solo en los próximos días.",
+                    agrupar: $"cobro-no-acreditado:{id}:{cobro.Estado}");
+            }
             return ResultadoNotificacion.Ignorada;
         }
 
@@ -277,6 +306,11 @@ public sealed class ProcesarNotificacionMercadoPagoCommandHandler(
         if (suscripcion is null)
         {
             logger.LogWarning("Cobro {Id} de una suscripción de Mercado Pago desconocida ({Preaprobacion}).", id, cobro.PreaprobacionId);
+            Avisar("Falla en Mercado Pago: cobro de una suscripción desconocida",
+                $"Mercado Pago acreditó un cobro que no se pudo asociar a ningún comercio.\n\n" +
+                $"Monto: {Pesos(cobro.Monto)}\nCobro: {id}\nSuscripción de Mercado Pago: {cobro.PreaprobacionId}\n\n" +
+                "No se acreditó en PosVentas: revisalo en el panel de Mercado Pago.",
+                agrupar: $"cobro-desconocido:{id}");
             return ResultadoNotificacion.Ignorada;
         }
 
@@ -297,8 +331,28 @@ public sealed class ProcesarNotificacionMercadoPagoCommandHandler(
         }
 
         logger.LogInformation("Cobro {Id} acreditado: suscripción {SuscripcionId} vence el {Vence:yyyy-MM-dd}.", id, suscripcion.Id, pago.PeriodoHastaUtc);
+        var comercio = await NombreComercioAsync(suscripcion.ComercioId, ct);
+        Avisar($"Pago recibido: {comercio} ({Pesos(cobro.Monto)})",
+            $"Mercado Pago acreditó el débito automático de {comercio}.\n\n" +
+            $"Monto: {Pesos(cobro.Monto)}\nPlan: {suscripcion.Plan?.Nombre}\nVence: {Fecha(pago.PeriodoHastaUtc)}\nCobro: {id}");
         return ResultadoNotificacion.Procesada;
     }
+
+    private void Avisar(string asunto, string texto, string? agrupar = null)
+    {
+        if (!avisos.Encolar(new AvisoPlataforma(asunto, texto, agrupar)))
+            logger.LogError("Aviso a HS Tech descartado (la cola está llena o la API se está deteniendo): {Asunto}", asunto);
+    }
+
+    private async Task<string> NombreComercioAsync(Guid comercioId, CancellationToken ct) =>
+        await db.Comercios.AsNoTracking().Where(c => c.Id == comercioId)
+            .Select(c => c.Nombre + " (" + c.Slug + ")").SingleOrDefaultAsync(ct)
+        ?? $"comercio {comercioId}";
+
+    private static string Pesos(decimal monto) =>
+        "$" + monto.ToString("#,0.##", System.Globalization.CultureInfo.GetCultureInfo("es-AR"));
+
+    private static string Fecha(DateTime utc) => FechaFiscal.ALocal(utc).ToString("dd/MM/yyyy");
 
     private Task<bool> YaAcreditadoAsync(string referencia, CancellationToken ct) =>
         db.PagosSuscripcion.AsNoTracking().AnyAsync(p => p.Origen == OrigenPagoSuscripcion.MercadoPago && p.Referencia == referencia, ct);
@@ -313,6 +367,9 @@ public sealed class ProcesarNotificacionMercadoPagoCommandHandler(
         {
             // No se revierte el cambio de plan: queda en el log para cancelarlo a mano desde Mercado Pago.
             logger.LogError(ex, "No se pudo cancelar el débito automático anterior {Id}: cancelalo desde el panel de Mercado Pago.", id);
+            Avisar("Falla en Mercado Pago: cancelar un débito anterior",
+                $"Un comercio cambió de plan y no se pudo cancelar su débito automático anterior ({id}).\n\n" +
+                "Cancelalo a mano desde el panel de Mercado Pago para que no se cobre dos veces.");
         }
     }
 }

@@ -40,6 +40,18 @@ public sealed partial class EmailSenderFalso : IEmailSender
         throw new TimeoutException($"No llegaron {cantidad} mail(s) \"{asunto}\".");
     }
 
+    /// <summary>Espera un mail a ese destino cuyo asunto empiece con el texto dado; falla si no llega a tiempo.</summary>
+    public async Task<Mail> EsperarQueEmpieceAsync(string destino, string inicioAsunto)
+    {
+        for (var intento = 0; intento < 300; intento++)
+        {
+            if (Para(destino).FirstOrDefault(m => m.Asunto.StartsWith(inicioAsunto, StringComparison.Ordinal)) is { } mail)
+                return mail;
+            await Task.Delay(50);
+        }
+        throw new TimeoutException($"No llegó un mail que empiece con \"{inicioAsunto}\".");
+    }
+
     public async Task EnviarAsync(string destino, string asunto, string html, string texto, CancellationToken ct)
     {
         if (FallarProximo)
