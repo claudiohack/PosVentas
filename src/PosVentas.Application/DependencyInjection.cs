@@ -26,6 +26,7 @@ public static class DependencyInjection
         services.AddOptions<Features.Suscripciones.PruebaOptions>();
         services.AddScoped<Features.Facturacion.EmisorComprobantesFiscales>();
         services.AddSingleton<Features.Auth.ColaRecuperacionPassword>();
+        services.AddSingleton<Common.AvisosPlataforma.ColaAvisosPlataforma>();
         services.AddScoped<Common.Auditoria.RegistradorAuditoria>();
         services.AddScoped<Common.Suscripciones.SuscripcionActual>();
         services.TryAddSingleton<Common.Interfaces.IReloj, Common.Interfaces.RelojSistema>(); // los tests lo adelantan

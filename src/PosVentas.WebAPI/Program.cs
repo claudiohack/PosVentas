@@ -35,6 +35,9 @@ builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
 builder.Services.AddOptions<AvisosSuscripcionOptions>().Bind(builder.Configuration.GetSection(AvisosSuscripcionOptions.SectionName));
 builder.Services.AddHostedService<AvisosSuscripcionWorker>(); // mails de fin de la prueba gratuita
 builder.Services.AddHostedService<RecuperacionPasswordWorker>(); // "olvidé mi contraseña", fuera del request
+builder.Services.AddOptions<PosVentas.Application.Common.AvisosPlataforma.AvisosPlataformaOptions>()
+    .Bind(builder.Configuration.GetSection(PosVentas.Application.Common.AvisosPlataforma.AvisosPlataformaOptions.SectionName));
+builder.Services.AddHostedService<AvisosPlataformaWorker>(); // mails a HS Tech: pagos y fallas de Mercado Pago
 
 // ---------- Errores en formato ProblemDetails ----------
 builder.Services.AddProblemDetails();
